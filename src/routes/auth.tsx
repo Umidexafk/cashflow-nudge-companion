@@ -1,0 +1,118 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
+import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable/index";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { GoogleG } from "@/components/google-g";
+import { Label } from "@/components/ui/label";
+
+export const Route = createFileRoute("/auth")({
+  head: () => ({
+    meta: [
+      { title: "Sign in — PaidUp" },
+      { name: "description", content: "Sign in to your PaidUp collections dashboard." },
+      { property: "og:title", content: "Sign in — PaidUp" },
+      { property: "og:description", content: "Sign in to PaidUp." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: AuthPage,
+});
+
+
+function AuthPage(): React.JSX.Element {
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { session } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (session !== null) {
+      void navigate({ to: "/dashboard" });
+    }
+  }, [session, navigate]);
+
+  const submit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setBusy(true);
+    if (mode === "signin") {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error !== null) {
+        toast.error(error.message);
+      }
+    } else if (mode === "signup") {
+      const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
+      if (error !== null) {
+        toast.error(error.message);
+      } else {
+        toast.success("Check your email to confirm your account.");
+      }
+    } else {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
+      if (error !== null) {
+        toast.error(error.message);
+      } else {
+        toast.success("Password reset link sent.");
+      }
+    }
+    setBusy(false);
+  };
+
+  const oauth = async (provider: "google" | "lovable"): Promise<void> => {
+    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin + "/auth" });
+    if (result.error) {
+      toast.error("Sign-in failed. Please try again.");
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-sidebar px-4">
+      <div className="w-full max-w-sm rounded-2xl bg-card p-8 shadow-xl">
+        <Link to="/" className="font-display text-2xl font-bold text-primary">PaidUp</Link>
+        <h1 className="mt-4 text-xl font-semibold">
+          {mode === "signin" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password"}
+        </h1>
+        <form onSubmit={(e) => void submit(e)} className="mt-6 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          {mode !== "forgot" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+          )}
+          <Button type="submit" className="w-full" disabled={busy}>
+            {mode === "signin" ? "Sign in" : mode === "signup" ? "Sign up" : "Send reset link"}
+          </Button>
+        </form>
+        {mode !== "forgot" && (
+          <div className="mt-4 space-y-2">
+            <Button type="button" variant="outline" className="w-full border-[#747775] bg-[#FFFFFF] text-[#1F1F1F]" onClick={() => void oauth("google")}>
+              <GoogleG />
+              Continue with Google
+            </Button>
+            <Button type="button" variant="outline" className="w-full" onClick={() => void oauth("lovable")}>
+              <LovableMark />
+              Continue with Lovable
+            </Button>
+          </div>
+        )}
+        <div className="mt-6 flex justify-between text-sm text-muted-foreground">
+          <button type="button" onClick={() => setMode(mode === "signup" ? "signin" : "signup")} className="hover:text-foreground">
+            {mode === "signup" ? "Have an account? Sign in" : "New here? Sign up"}
+          </button>
+          {mode === "signin" && <button type="button" onClick={() => setMode("forgot")} className="hover:text-foreground">Forgot password?</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
