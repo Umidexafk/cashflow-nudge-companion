@@ -31,8 +31,8 @@ function Dashboard(): React.JSX.Element {
   const today = new Date();
   const overdue = invoices.filter((i) => i.status !== "paid" && daysOverdue(i.due_date, today) > 0);
   const stats = [
-    { label: "Overdue total", value: money(overdue.reduce((s, i) => s + Number(i.amount), 0)), sub: `${overdue.length} invoices` },
-    { label: "Cash recovered", value: money(invoices.filter((i) => i.status === "paid").reduce((s, i) => s + Number(i.amount), 0)), sub: "marked paid" },
+    { label: "Overdue total", value: money(overdue.reduce((s, i) => s + i.amount, 0)), sub: `${overdue.length} invoices` },
+    { label: "Cash recovered", value: money(invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.amount, 0)), sub: "marked paid" },
     { label: "Reminders sent", value: String(messages.filter((m) => m.direction === "outbound" && m.status === "sent").length), sub: `${messages.filter((m) => m.status === "pending_approval").length} awaiting approval` },
     { label: "Replies", value: String(messages.filter((m) => m.direction === "inbound").length), sub: "sorted by the agent" },
     { label: "Disputes", value: String(invoices.filter((i) => i.status === "disputed").length), sub: "need a human" },
@@ -45,7 +45,7 @@ function Dashboard(): React.JSX.Element {
           <h1 className="font-display text-4xl font-bold">Dashboard</h1>
           <p className="text-muted-foreground">Where your cash stands today.</p>
         </div>
-        <Button onClick={() => agent.mutate()} disabled={agent.isPending || invoices.length === 0}>
+        <Button onClick={() => { agent.mutate(); }} disabled={agent.isPending || invoices.length === 0}>
           <Bot />{agent.isPending ? "Agent working…" : "Run agent now"}
         </Button>
       </div>
@@ -58,7 +58,7 @@ function Dashboard(): React.JSX.Element {
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {stats.map((s, i) => (
-          <div key={s.label} className={`rounded-xl border p-5 ${i === 1 ? "bg-primary text-primary-foreground" : "bg-card"}`}>
+          <div key={s.label} style={{ animationDelay: `${i * 60}ms` }} className={`animate-fade-up lift rounded-xl border p-5 ${i === 1 ? "bg-primary text-primary-foreground" : "bg-card"}`}>
             <p className="text-sm opacity-80">{s.label}</p>
             <p className="mt-1 font-display text-3xl font-bold">{s.value}</p>
             <p className="mt-1 text-xs opacity-70">{s.sub}</p>
@@ -71,7 +71,7 @@ function Dashboard(): React.JSX.Element {
           {overdue.slice(0, 6).map((i) => (
             <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b px-5 py-3 text-sm last:border-0">
               <span className="truncate"><span className="font-medium">{i.customer_name}</span> · {i.invoice_number}</span>
-              <span className="text-right">{money(Number(i.amount), i.currency)} · <span className="text-destructive">{daysOverdue(i.due_date, today)}d</span></span>
+              <span className="text-right">{money(i.amount, i.currency)} · <span className="text-destructive">{daysOverdue(i.due_date, today)}d</span></span>
             </li>
           ))}
           {overdue.length === 0 && <li className="px-5 py-4 text-sm text-muted-foreground">Nothing overdue.</li>}

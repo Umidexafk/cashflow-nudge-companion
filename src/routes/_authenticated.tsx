@@ -40,7 +40,7 @@ function AppLayout(): React.JSX.Element {
             </Link>
           ))}
         </nav>
-        <button type="button" onClick={() => void supabase.auth.signOut()} className="mt-auto hidden items-center gap-3 rounded-md px-3 py-2 text-sm opacity-80 hover:bg-sidebar-accent md:flex">
+        <button type="button" onClick={() => { void supabase.auth.signOut(); }} className="mt-auto hidden items-center gap-3 rounded-md px-3 py-2 text-sm opacity-80 hover:bg-sidebar-accent md:flex">
           <LogOut className="size-4" />Sign out
         </button>
       </aside>

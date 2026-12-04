@@ -35,19 +35,19 @@ function Home(): React.JSX.Element {
 
       <section className="mx-auto grid max-w-6xl gap-12 px-6 pb-20 pt-10 lg:grid-cols-[1.1fr_1fr] lg:items-center">
         <div>
-          <p className="mb-4 inline-block rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-wide text-accent-foreground">AI collections agent</p>
-          <h1 className="font-display text-5xl font-bold leading-[1.05] text-foreground md:text-6xl">
+          <p className="animate-fade-up mb-4 inline-block rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-wide text-accent-foreground">AI collections agent</p>
+          <h1 style={{ animationDelay: "80ms" }} className="animate-fade-up font-display tracking-tight text-5xl font-bold leading-[1.05] text-foreground md:text-6xl">
             Stop chasing invoices. <span className="text-primary">Start getting paid.</span>
           </h1>
-          <p className="mt-6 max-w-xl text-lg text-muted-foreground">
+          <p style={{ animationDelay: "160ms" }} className="animate-fade-up mt-6 max-w-xl text-lg text-muted-foreground">
             PaidUp reads your unpaid invoices, sends the right reminder at the right time, understands what customers reply, and keeps your books up to date.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <div style={{ animationDelay: "240ms" }} className="animate-fade-up mt-8 flex flex-wrap gap-3">
             <Button asChild size="lg"><Link to="/auth">Start recovering cash <ArrowRight /></Link></Button>
             <Button asChild size="lg" variant="outline"><Link to="/pricing">See pricing</Link></Button>
           </div>
         </div>
-        <div className="rounded-2xl border bg-card p-6 shadow-xl">
+        <div style={{ animationDelay: "200ms" }} className="animate-fade-up"><div className="animate-float-soft rounded-2xl border bg-card p-6 shadow-xl">
           <p className="text-sm text-muted-foreground">Cash recovered this month</p>
           <p className="font-display text-5xl font-bold text-primary">$48,210</p>
           <div className="mt-6 space-y-3">
@@ -62,15 +62,15 @@ function Home(): React.JSX.Element {
               </div>
             ))}
           </div>
-        </div>
+        </div></div>
       </section>
 
       <section className="bg-sidebar py-20 text-sidebar-foreground">
         <div className="mx-auto max-w-6xl px-6">
           <h2 className="font-display text-3xl font-bold">How it works</h2>
           <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {steps.map((s) => (
-              <div key={s.title} className="rounded-xl bg-sidebar-accent p-6">
+            {steps.map((s, i) => (
+              <div key={s.title} style={{ animationDelay: `${i * 120}ms` }} className="animate-fade-up lift rounded-xl bg-sidebar-accent p-6">
                 <s.icon className="size-8 text-sidebar-primary" />
                 <h3 className="mt-4 text-lg font-semibold">{s.title}</h3>
                 <p className="mt-2 text-sm opacity-80">{s.text}</p>

@@ -26,7 +26,13 @@ export function daysOverdue(dueDate: string, today: Date): number {
   return Math.floor((t - due) / DAY);
 }
 
-/** Why the agent should not remind now, or null when a reminder is due. */
+/**
+ * Why the agent should not remind now.
+ * @param inv - the invoice
+ * @param rules - the agent rules
+ * @param today - current date
+ * @returns a reason, or null when a reminder is due
+ */
 export function reminderBlocker(inv: InvoiceForRules, rules: AgentRules, today: Date): string | null {
   if (inv.status !== "open" && inv.status !== "promised") {
     return `status is ${inv.status}`;
@@ -53,7 +59,12 @@ export function reminderBlocker(inv: InvoiceForRules, rules: AgentRules, today: 
   return null;
 }
 
-/** Why a drafted message needs human approval, or null when it can go out. */
+/**
+ * Why a drafted message needs human approval.
+ * @param inv - the invoice
+ * @param rules - the agent rules
+ * @returns a reason, or null when it can go out
+ */
 export function riskReason(inv: InvoiceForRules, rules: AgentRules): string | null {
   if (rules.require_approval) {
     return "approval required for all messages";
@@ -69,20 +80,21 @@ export function riskReason(inv: InvoiceForRules, rules: AgentRules): string | nu
 
 export type ReplyCategory = "paid" | "dispute" | "need_more_time" | "wrong_person" | "other";
 
-/** Invoice status the agent sets after sorting a reply. */
+const REPLY_STATUS = {
+  paid: "paid",
+  dispute: "disputed",
+  need_more_time: "promised",
+  wrong_person: "wrong_contact",
+} as const;
+
+/**
+ * Invoice status the agent sets after sorting a reply.
+ * @param category - the reply category
+ * @param current - the invoice's current status
+ * @returns the new status
+ */
 export function statusForReply(category: ReplyCategory, current: string): string {
-  switch (category) {
-    case "paid":
-      return "paid";
-    case "dispute":
-      return "disputed";
-    case "need_more_time":
-      return "promised";
-    case "wrong_person":
-      return "wrong_contact";
-    case "other":
-      return current;
-  }
+  return category === "other" ? current : REPLY_STATUS[category];
 }
 
 export interface CsvInvoice {
@@ -96,7 +108,7 @@ export interface CsvInvoice {
   due_date: string;
 }
 
-const ALIASES: Record<keyof CsvInvoice, string[]> = {
+const ALIASES: Record<keyof CsvInvoice, Array<string>> = {
   invoice_number: ["invoice_number", "invoice", "invoice no", "invoice #", "number", "inv"],
   customer_name: ["customer_name", "customer", "client", "company", "name"],
   contact_name: ["contact_name", "contact"],
@@ -121,27 +133,33 @@ function pick(row: Record<string, string>, key: keyof CsvInvoice): string {
   return "";
 }
 
-/** Maps a CSV row to an invoice, or returns an error message. */
-export function mapCsvRow(row: Record<string, string>): CsvInvoice | string {
+export type CsvRowResult = { ok: true; invoice: CsvInvoice } | { ok: false; error: string };
+
+/**
+ * Maps a CSV row to an invoice.
+ * @param row - the raw CSV row keyed by header
+ * @returns the invoice, or an error message
+ */
+export function mapCsvRow(row: Record<string, string>): CsvRowResult {
   const number = pick(row, "invoice_number");
   const customer = pick(row, "customer_name");
-  const amount = Number(pick(row, "amount").replace(/[^0-9.-]/g, ""));
+  const amount = Number(pick(row, "amount").replaceAll(/[^0-9.-]/gu, ""));
   const dueRaw = pick(row, "due_date");
   const due = new Date(dueRaw);
   if (number === "" || customer === "") {
-    return "missing invoice number or customer";
+    return { ok: false, error: "missing invoice number or customer" };
   }
   if (!Number.isFinite(amount) || amount <= 0) {
-    return `invoice ${number}: invalid amount`;
+    return { ok: false, error: `invoice ${number}: invalid amount` };
   }
   if (dueRaw === "" || Number.isNaN(due.getTime())) {
-    return `invoice ${number}: invalid due date`;
+    return { ok: false, error: `invoice ${number}: invalid due date` };
   }
   const opt = (k: keyof CsvInvoice): string | null => {
     const v = pick(row, k);
     return v === "" ? null : v;
   };
-  return {
+  const invoice: CsvInvoice = {
     invoice_number: number,
     customer_name: customer,
     contact_name: opt("contact_name"),
@@ -151,4 +169,5 @@ export function mapCsvRow(row: Record<string, string>): CsvInvoice | string {
     currency: (opt("currency") ?? "USD").toUpperCase(),
     due_date: due.toISOString().slice(0, 10),
   };
+  return { ok: true, invoice };
 }

@@ -25,7 +25,7 @@ function Approvals(): React.JSX.Element {
       }
       await logAction(`message_${v.status}`, `Reminder ${v.status} by you`, v.invoiceId);
     },
-    onSuccess: () => void qc.invalidateQueries(),
+    onSuccess: async () => { await qc.invalidateQueries(); },
   });
 
   const Card = ({ m, mode }: { m: (typeof messages)[number]; mode: "pending" | "ready" }): React.JSX.Element => (
@@ -40,13 +40,13 @@ function Approvals(): React.JSX.Element {
       <div className="mt-4 flex gap-2">
         {mode === "pending" ? (
           <>
-            <Button size="sm" onClick={() => act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "approved" })}>Approve</Button>
-            <Button size="sm" variant="outline" onClick={() => act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "rejected" })}>Reject</Button>
+            <Button size="sm" onClick={() => { act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "approved" }); }}>Approve</Button>
+            <Button size="sm" variant="outline" onClick={() => { act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "rejected" }); }}>Reject</Button>
           </>
         ) : (
           <>
             <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard.writeText(`${m.subject ?? ""}\n\n${m.body}`); toast.success("Copied"); }}>Copy</Button>
-            <Button size="sm" onClick={() => act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "sent" })}>Mark as sent</Button>
+            <Button size="sm" onClick={() => { act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "sent" }); }}>Mark as sent</Button>
           </>
         )}
       </div>

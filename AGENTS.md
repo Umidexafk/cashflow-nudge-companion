@@ -52,3 +52,10 @@ belong to this project, so change one only when the user asks for a different
 standard. Only Oxlint loads `tools/oxlint/`, `@cloudflare/oxlint-config`,
 `@oxlint/plugins` and `oxlint-tsgolint`, so keep them even when a tool reports
 them unused.
+
+## Project rules
+- Agent rule logic (when to remind, approval risk, reply→status, CSV mapping) lives in pure `src/lib/rules.ts` with tests in `src/test/rules.test.ts`; why: business rules must stay testable.
+- AI calls go through `askJson` in `src/lib/ai.server.ts` with a zod strict schema; why: one structured-output path.
+- Signed-in app pages live under `src/routes/_authenticated/` with `ssr: false`; why: data is read with the browser client under RLS.
+- `src/generated/**` and `src/ai-gateway.types.ts` are SDK-generated and skipped by Oxlint; why: generated output, like src/integrations.
+- Every agent or user action on invoices writes a row to `agent_actions`; why: required audit log.

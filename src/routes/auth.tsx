@@ -25,6 +25,13 @@ export const Route = createFileRoute("/auth")({
 });
 
 
+async function oauth (provider: "google" | "lovable"): Promise<void> {
+  const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin + "/auth" });
+  if (result.error) {
+    toast.error("Sign-in failed. Please try again.");
+  }
+}
+
 function AuthPage(): React.JSX.Element {
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
@@ -39,7 +46,7 @@ function AuthPage(): React.JSX.Element {
     }
   }, [session, navigate]);
 
-  const submit = async (e: React.FormEvent): Promise<void> => {
+  const submit = async (e: React.SyntheticEvent): Promise<void> => {
     e.preventDefault();
     setBusy(true);
     if (mode === "signin") {
@@ -49,28 +56,22 @@ function AuthPage(): React.JSX.Element {
       }
     } else if (mode === "signup") {
       const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
-      if (error !== null) {
-        toast.error(error.message);
-      } else {
+      if (error === null) {
         toast.success("Check your email to confirm your account.");
+      } else {
+        toast.error(error.message);
       }
     } else {
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
-      if (error !== null) {
-        toast.error(error.message);
-      } else {
+      if (error === null) {
         toast.success("Password reset link sent.");
+      } else {
+        toast.error(error.message);
       }
     }
     setBusy(false);
   };
 
-  const oauth = async (provider: "google" | "lovable"): Promise<void> => {
-    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin + "/auth" });
-    if (result.error) {
-      toast.error("Sign-in failed. Please try again.");
-    }
-  };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-sidebar px-4">
@@ -79,15 +80,15 @@ function AuthPage(): React.JSX.Element {
         <h1 className="mt-4 text-xl font-semibold">
           {mode === "signin" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password"}
         </h1>
-        <form onSubmit={(e) => void submit(e)} className="mt-6 space-y-4">
+        <form onSubmit={(e) => { void submit(e); }} className="mt-6 space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input id="email" type="email" required value={email} onChange={(e) => { setEmail(e.target.value); }} />
           </div>
           {mode !== "forgot" && (
             <div className="space-y-1.5">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => { setPassword(e.target.value); }} />
             </div>
           )}
           <Button type="submit" className="w-full" disabled={busy}>
@@ -96,21 +97,21 @@ function AuthPage(): React.JSX.Element {
         </form>
         {mode !== "forgot" && (
           <div className="mt-4 space-y-2">
-            <Button type="button" variant="outline" className="w-full border-[#747775] bg-[#FFFFFF] text-[#1F1F1F]" onClick={() => void oauth("google")}>
+            <Button type="button" variant="outline" className="w-full border-[#747775] bg-[#FFFFFF] text-[#1F1F1F]" onClick={() => { void oauth("google"); }}>
               <GoogleG />
               Continue with Google
             </Button>
-            <Button type="button" variant="outline" className="w-full" onClick={() => void oauth("lovable")}>
+            <Button type="button" variant="outline" className="w-full" onClick={() => { void oauth("lovable"); }}>
               <LovableMark />
               Continue with Lovable
             </Button>
           </div>
         )}
         <div className="mt-6 flex justify-between text-sm text-muted-foreground">
-          <button type="button" onClick={() => setMode(mode === "signup" ? "signin" : "signup")} className="hover:text-foreground">
+          <button type="button" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); }} className="hover:text-foreground">
             {mode === "signup" ? "Have an account? Sign in" : "New here? Sign up"}
           </button>
-          {mode === "signin" && <button type="button" onClick={() => setMode("forgot")} className="hover:text-foreground">Forgot password?</button>}
+          {mode === "signin" && <button type="button" onClick={() => { setMode("forgot"); }} className="hover:text-foreground">Forgot password?</button>}
         </div>
       </div>
     </div>

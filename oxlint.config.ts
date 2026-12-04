@@ -158,6 +158,8 @@ export default {
     "tools/oxlint/**",
     // Lovable Cloud, Lovable Auth and Lovable Emails write and rewrite these files, so a finding has no fix.
     "src/integrations/supabase/**",
+    "src/generated/**",
+    "src/ai-gateway.types.ts",
     "src/integrations/lovable/**",
     "src/integrations/lovable-client.ts",
     "src/integrations/lovable.server.ts",

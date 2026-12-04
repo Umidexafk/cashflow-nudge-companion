@@ -22,7 +22,7 @@ function Settings(): React.JSX.Element {
   const [form, setForm] = useState(defaults);
   useEffect(() => {
     if (data !== undefined && data !== null) {
-      setForm({ ...data, handoff_amount: Number(data.handoff_amount) });
+      setForm(data);
     }
   }, [data]);
 
@@ -44,7 +44,7 @@ function Settings(): React.JSX.Element {
   const num = (k: "first_reminder_days" | "repeat_every_days" | "max_reminders" | "handoff_amount", label: string, hint: string): React.JSX.Element => (
     <div className="space-y-1.5">
       <Label htmlFor={k}>{label}</Label>
-      <Input id={k} type="number" min={0} value={form[k]} onChange={(e) => setForm({ ...form, [k]: Number(e.target.value) })} />
+      <Input id={k} type="number" min={0} value={form[k]} onChange={(e) => { setForm({ ...form, [k]: Number(e.target.value) }); }} />
       <p className="text-xs text-muted-foreground">{hint}</p>
     </div>
   );
@@ -58,13 +58,13 @@ function Settings(): React.JSX.Element {
       <div className="space-y-5 rounded-xl border bg-card p-6">
         <div className="space-y-1.5">
           <Label htmlFor="company">Your company name</Label>
-          <Input id="company" value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
+          <Input id="company" value={form.company_name} onChange={(e) => { setForm({ ...form, company_name: e.target.value }); }} />
         </div>
         <div className="space-y-1.5">
           <Label>Tone</Label>
           <div className="flex gap-2">
             {["friendly", "firm", "formal"].map((t) => (
-              <Button key={t} type="button" size="sm" variant={form.tone === t ? "default" : "outline"} onClick={() => setForm({ ...form, tone: t })} className="capitalize">{t}</Button>
+              <Button key={t} type="button" size="sm" variant={form.tone === t ? "default" : "outline"} onClick={() => { setForm({ ...form, tone: t }); }} className="capitalize">{t}</Button>
             ))}
           </div>
         </div>
@@ -79,9 +79,9 @@ function Settings(): React.JSX.Element {
             <p className="font-medium">Approve every message</p>
             <p className="text-xs text-muted-foreground">Recommended while you get started.</p>
           </div>
-          <Switch checked={form.require_approval} onCheckedChange={(v) => setForm({ ...form, require_approval: v })} />
+          <Switch checked={form.require_approval} onCheckedChange={(v) => { setForm({ ...form, require_approval: v }); }} />
         </div>
-        <Button onClick={() => void save()}>Save rules</Button>
+        <Button onClick={() => { void save(); }}>Save rules</Button>
       </div>
     </div>
   );

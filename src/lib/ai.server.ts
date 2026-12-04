@@ -1,12 +1,21 @@
 import { streamResponse } from "@lovable.dev/ai-gateway";
+import { z } from "zod";
 
-/** Runs a structured JSON request against the default model and returns the parsed object. */
-export async function askJson(instructions: string, input: string, name: string, schema: Record<string, unknown>): Promise<unknown> {
+/**
+ * Runs a structured JSON request against the default model.
+ * @param instructions - system instructions
+ * @param input - the user input
+ * @param name - schema name
+ * @param schema - zod schema the answer must match
+ * @returns the parsed answer
+ */
+export async function askJson<T>(instructions: string, input: string, name: string, schema: z.ZodType<T>): Promise<T> {
+  const { $schema: _ignored, ...jsonSchema } = z.toJSONSchema(schema);
   const stream = await streamResponse({
     model: "openai/gpt-6-astra",
     instructions,
     input,
-    text: { format: { type: "json_schema", name, schema, strict: true } },
+    text: { format: { type: "json_schema", name, schema: jsonSchema, strict: true } },
   });
   let text = "";
   for await (const event of stream) {
@@ -14,5 +23,5 @@ export async function askJson(instructions: string, input: string, name: string,
       text += event.delta;
     }
   }
-  return JSON.parse(text);
+  return schema.parse(JSON.parse(text));
 }

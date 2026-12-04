@@ -27,7 +27,7 @@ function Pricing(): React.JSX.Element {
         <h1 className="mt-10 font-display text-5xl font-bold">Simple pricing</h1>
         <div className="mt-10 grid gap-6 md:grid-cols-2">
           {plans.map((p) => (
-            <div key={p.name} className="rounded-2xl border bg-card p-8">
+            <div key={p.name} className="animate-fade-up lift rounded-2xl border bg-card p-8">
               <h2 className="text-lg font-semibold">{p.name}</h2>
               <p className="mt-2 font-display text-4xl font-bold text-primary">{p.price}</p>
               <p className="mt-4 text-muted-foreground">{p.text}</p>

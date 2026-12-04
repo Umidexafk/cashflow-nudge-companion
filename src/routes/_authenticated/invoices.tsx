@@ -11,8 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { classifyReply } from "@/lib/agent.functions";
 import { invoicesQuery, logAction } from "@/lib/queries";
-import { daysOverdue, mapCsvRow, type CsvInvoice } from "@/lib/rules";
-import { money, STATUS_LABEL } from "@/lib/format";
+import { daysOverdue, mapCsvRow } from "@/lib/rules";
+import type { CsvInvoice } from "@/lib/rules";
+import { money, statusLabel } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/invoices")({
   head: () => ({ meta: [{ title: "Invoices — PaidUp" }, { name: "description", content: "Upload and manage unpaid invoices." }, { property: "og:title", content: "Invoices — PaidUp" }, { property: "og:description", content: "Unpaid invoices." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -35,14 +36,14 @@ function Invoices(): React.JSX.Element {
       skipEmptyLines: true,
       complete: (res) => {
         void (async () => {
-          const rows: CsvInvoice[] = [];
-          const errors: string[] = [];
+          const rows: Array<CsvInvoice> = [];
+          const errors: Array<string> = [];
           for (const r of res.data) {
             const m = mapCsvRow(r);
-            if (typeof m === "string") {
-              errors.push(m);
+            if (m.ok) {
+              rows.push(m.invoice);
             } else {
-              rows.push(m);
+              errors.push(m.error);
             }
           }
           if (rows.length > 0) {
@@ -65,7 +66,7 @@ function Invoices(): React.JSX.Element {
       await supabase.from("invoices").update({ status: "paid", paid_at: new Date().toISOString() }).eq("id", id);
       await logAction("marked_paid", "Invoice marked paid by you", id);
     },
-    onSuccess: () => void qc.invalidateQueries(),
+    onSuccess: async () => { await qc.invalidateQueries(); },
   });
 
   const reply = useMutation({
@@ -91,7 +92,7 @@ function Invoices(): React.JSX.Element {
           <Button variant="outline" asChild>
             <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE)}`} download="paidup-sample.csv">Sample CSV</a>
           </Button>
-          <Button onClick={() => fileRef.current?.click()}><Upload />Upload CSV</Button>
+          <Button onClick={() => { fileRef.current?.click(); }}><Upload />Upload CSV</Button>
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" data-testid="csv-input" onChange={(e) => {
             const f = e.target.files?.[0];
             if (f !== undefined) {
@@ -113,15 +114,15 @@ function Invoices(): React.JSX.Element {
                 <tr key={i.id} className="border-t align-top">
                   <td className="px-4 py-3 font-medium">{i.invoice_number}</td>
                   <td className="px-4 py-3">{i.customer_name}<div className="text-xs text-muted-foreground">{i.contact_email ?? "no email"}</div>{i.notes !== null && <div className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{i.notes}</div>}</td>
-                  <td className="px-4 py-3">{money(Number(i.amount), i.currency)}</td>
+                  <td className="px-4 py-3">{money(i.amount, i.currency)}</td>
                   <td className="px-4 py-3">{i.due_date}{d > 0 && i.status !== "paid" && <div className="text-xs text-destructive">{d} days late</div>}</td>
-                  <td className="px-4 py-3"><span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{STATUS_LABEL[i.status] ?? i.status}</span>{i.promised_date !== null && <div className="text-xs text-muted-foreground">by {i.promised_date}</div>}</td>
+                  <td className="px-4 py-3"><span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{statusLabel(i.status)}</span>{i.promised_date !== null && <div className="text-xs text-muted-foreground">by {i.promised_date}</div>}</td>
                   <td className="px-4 py-3">{i.reminders_sent}</td>
                   <td className="px-4 py-3">
                     {i.status !== "paid" && (
                       <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setReplyFor(i.id)}>Log reply</Button>
-                        <Button size="sm" variant="ghost" onClick={() => markPaid.mutate(i.id)}>Mark paid</Button>
+                        <Button size="sm" variant="outline" onClick={() => { setReplyFor(i.id); }}>Log reply</Button>
+                        <Button size="sm" variant="ghost" onClick={() => { markPaid.mutate(i.id); }}>Mark paid</Button>
                       </div>
                     )}
                   </td>
@@ -136,7 +137,7 @@ function Invoices(): React.JSX.Element {
         <DialogContent>
           <DialogHeader><DialogTitle>Paste the customer's reply</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">The agent sorts it into paid, dispute, need more time or wrong person, and updates the invoice.</p>
-          <Textarea rows={6} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Hi, we'll pay this by the 20th…" />
+          <Textarea rows={6} value={replyText} onChange={(e) => { setReplyText(e.target.value); }} placeholder="Hi, we'll pay this by the 20th…" />
           <Button disabled={reply.isPending || replyText.trim() === "" || replyFor === null} onClick={() => { if (replyFor !== null) { reply.mutate({ invoiceId: replyFor, text: replyText }); } }}>
             {reply.isPending ? "Reading…" : "Sort reply"}
           </Button>
