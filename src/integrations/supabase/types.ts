@@ -59,8 +59,10 @@ export type Database = {
           first_reminder_days: number
           handoff_amount: number
           max_reminders: number
+          owner_name: string
           repeat_every_days: number
           require_approval: boolean
+          sender_email: string
           tone: string
           updated_at: string
           user_id: string
@@ -71,8 +73,10 @@ export type Database = {
           first_reminder_days?: number
           handoff_amount?: number
           max_reminders?: number
+          owner_name?: string
           repeat_every_days?: number
           require_approval?: boolean
+          sender_email?: string
           tone?: string
           updated_at?: string
           user_id?: string
@@ -82,8 +86,10 @@ export type Database = {
           first_reminder_days?: number
           handoff_amount?: number
           max_reminders?: number
+          owner_name?: string
           repeat_every_days?: number
           require_approval?: boolean
+          sender_email?: string
           tone?: string
           updated_at?: string
           user_id?: string
@@ -93,6 +99,8 @@ export type Database = {
       invoices: {
         Row: {
           amount: number
+          ap_email: string | null
+          confirmed_unpaid_at: string | null
           contact_email: string | null
           contact_name: string | null
           contact_phone: string | null
@@ -105,6 +113,8 @@ export type Database = {
           last_reminded_at: string | null
           notes: string | null
           paid_at: string | null
+          pdf_url: string | null
+          po_number: string | null
           promised_date: string | null
           reminders_sent: number
           status: string
@@ -113,6 +123,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount?: number
+          ap_email?: string | null
+          confirmed_unpaid_at?: string | null
           contact_email?: string | null
           contact_name?: string | null
           contact_phone?: string | null
@@ -125,6 +137,8 @@ export type Database = {
           last_reminded_at?: string | null
           notes?: string | null
           paid_at?: string | null
+          pdf_url?: string | null
+          po_number?: string | null
           promised_date?: string | null
           reminders_sent?: number
           status?: string
@@ -132,6 +146,8 @@ export type Database = {
         }
         Update: {
           amount?: number
+          ap_email?: string | null
+          confirmed_unpaid_at?: string | null
           contact_email?: string | null
           contact_name?: string | null
           contact_phone?: string | null
@@ -144,6 +160,8 @@ export type Database = {
           last_reminded_at?: string | null
           notes?: string | null
           paid_at?: string | null
+          pdf_url?: string | null
+          po_number?: string | null
           promised_date?: string | null
           reminders_sent?: number
           status?: string

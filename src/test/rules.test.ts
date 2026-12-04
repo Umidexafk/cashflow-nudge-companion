@@ -1,42 +1,98 @@
 import { describe, expect, it } from "vitest";
-import { mapCsvRow, reminderBlocker, riskReason, statusForReply } from "@/lib/rules";
+import { callDue, checkDateForReply, latePayers, mapCsvRow, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
 import type { AgentRules, InvoiceForRules } from "@/lib/rules";
 
-const rules: AgentRules = { first_reminder_days: 1, repeat_every_days: 7, max_reminders: 4, require_approval: false, handoff_amount: 5000 };
-const inv: InvoiceForRules = { status: "open", due_date: "2026-11-01", amount: 1000, reminders_sent: 0, last_reminded_at: null, promised_date: null, contact_email: "a@b.co" };
+const rules: AgentRules = { require_approval: false, handoff_amount: 5000 };
 const today = new Date("2026-12-03T12:00:00Z");
+const inv: InvoiceForRules = { status: "open", due_date: "2026-12-06", amount: 1000, reminders_sent: 0, last_reminded_at: null, promised_date: null, contact_email: "a@b.co", ap_email: null };
 
-describe("agent rules", () => {
-  it("reminds an overdue open invoice", () => {
-    expect(reminderBlocker(inv, rules, today)).toBeNull();
+describe("reminder schedule", () => {
+  it("sends the first reminder 3 days before the due date", () => {
+    expect(reminderBlocker(inv, today)).toBeNull();
+    expect(reminderBlocker({ ...inv, due_date: "2026-12-07" }, today)).toMatch(/not time/u);
   });
-  it("stops after the reminder limit", () => {
-    expect(reminderBlocker({ ...inv, reminders_sent: 4 }, rules, today)).toMatch(/limit/u);
+  it("sends the second on the due date, then day 7 and day 14", () => {
+    expect(reminderBlocker({ ...inv, reminders_sent: 1, due_date: "2026-12-04" }, today)).toMatch(/not time/u);
+    expect(reminderBlocker({ ...inv, reminders_sent: 1, due_date: "2026-12-03" }, today)).toBeNull();
+    expect(reminderBlocker({ ...inv, reminders_sent: 2, due_date: "2026-11-27" }, today)).toMatch(/not time/u);
+    expect(reminderBlocker({ ...inv, reminders_sent: 2, due_date: "2026-11-26" }, today)).toBeNull();
+    expect(reminderBlocker({ ...inv, reminders_sent: 3, due_date: "2026-11-19" }, today)).toBeNull();
   });
-  it("waits between reminders", () => {
-    expect(reminderBlocker({ ...inv, last_reminded_at: "2026-12-01T00:00:00Z" }, rules, today)).toMatch(/recently/u);
+  it("stops after four reminders and says to call", () => {
+    expect(reminderBlocker({ ...inv, reminders_sent: 4, due_date: "2026-10-01" }, today)).toMatch(/call/u);
   });
   it("never reminds paid or disputed invoices", () => {
-    expect(reminderBlocker({ ...inv, status: "paid" }, rules, today)).not.toBeNull();
-    expect(reminderBlocker({ ...inv, status: "disputed" }, rules, today)).not.toBeNull();
+    expect(reminderBlocker({ ...inv, status: "paid" }, today)).not.toBeNull();
+    expect(reminderBlocker({ ...inv, status: "disputed" }, today)).not.toBeNull();
   });
-  it("respects a payment promise", () => {
-    expect(reminderBlocker({ ...inv, status: "promised", promised_date: "2026-12-20" }, rules, today)).toMatch(/promised/u);
+  it("pauses until the check date, then resumes", () => {
+    expect(reminderBlocker({ ...inv, status: "promised", promised_date: "2026-12-04" }, today)).toMatch(/paused/u);
+    expect(reminderBlocker({ ...inv, status: "promised", promised_date: "2026-12-03" }, today)).toMatch(/paused/u);
+    expect(reminderBlocker({ ...inv, status: "promised", promised_date: "2026-12-02" }, today)).toBeNull();
+  });
+});
+
+describe("replies", () => {
+  it("uses the promised date as the check date", () => {
+    expect(checkDateForReply("need_more_time", "2026-12-11", today)).toBe("2026-12-11");
+  });
+  it("checks back in 7 days when no date is given", () => {
+    expect(checkDateForReply("other", null, today)).toBe("2026-12-10");
+  });
+  it("takes paid, disputed and wrong-person invoices out of the sequence", () => {
+    expect(checkDateForReply("paid", null, today)).toBeNull();
+    expect(statusForReply("paid", "open")).toBe("paid");
+    expect(statusForReply("dispute", "open")).toBe("disputed");
+    expect(statusForReply("need_more_time", "open")).toBe("promised");
+    expect(statusForReply("wrong_person", "open")).toBe("wrong_contact");
+  });
+});
+
+describe("safety checks", () => {
+  it("sends to accounts payable before the project contact", () => {
+    expect(recipientFor({ ap_email: "ap@b.co", contact_email: "a@b.co" })).toBe("ap@b.co");
+    expect(recipientFor({ ap_email: null, contact_email: "a@b.co" })).toBe("a@b.co");
+  });
+  it("asks to re-confirm unpaid after a week", () => {
+    expect(needsUnpaidCheck(null, today)).toBe(true);
+    expect(needsUnpaidCheck("2026-11-30T12:00:00Z", today)).toBe(false);
+    expect(needsUnpaidCheck("2026-11-26T12:00:00Z", today)).toBe(true);
+  });
+  it("says to call between day 7 and day 14", () => {
+    expect(callDue({ ...inv, due_date: "2026-11-27" }, today)).toBe(false);
+    expect(callDue({ ...inv, due_date: "2026-11-26" }, today)).toBe(true);
+    expect(callDue({ ...inv, due_date: "2026-11-19" }, today)).toBe(true);
+    expect(callDue({ ...inv, due_date: "2026-11-18" }, today)).toBe(false);
   });
   it("sends large invoices for approval", () => {
     expect(riskReason({ ...inv, amount: 6000 }, rules)).toBe("large invoice");
     expect(riskReason(inv, rules)).toBeNull();
     expect(riskReason(inv, { ...rules, require_approval: true })).not.toBeNull();
   });
-  it("maps reply categories to statuses", () => {
-    expect(statusForReply("paid", "open")).toBe("paid");
-    expect(statusForReply("dispute", "open")).toBe("disputed");
-    expect(statusForReply("need_more_time", "open")).toBe("promised");
-    expect(statusForReply("wrong_person", "open")).toBe("wrong_contact");
+});
+
+describe("late payers", () => {
+  it("averages days late per customer and suggests terms", () => {
+    const r = latePayers([
+      { customer_name: "Slow", status: "paid", due_date: "2026-10-01", paid_at: "2026-11-10T00:00:00Z" },
+      { customer_name: "Slow", status: "paid", due_date: "2026-11-01", paid_at: "2026-11-21T00:00:00Z" },
+      { customer_name: "Fast", status: "paid", due_date: "2026-11-01", paid_at: "2026-10-30T00:00:00Z" },
+    ], today);
+    expect(r[0]).toMatchObject({ customer: "Slow", avgDaysLate: 30 });
+    expect(r[1]).toMatchObject({ customer: "Fast", avgDaysLate: 0 });
   });
-  it("reads common CSV headers", () => {
-    const r = mapCsvRow({ "Invoice #": "INV-1", Customer: "Acme", Email: "x@acme.co", Balance: "$1,200.50", "Due Date": "2026-11-15" });
-    expect(r).toMatchObject({ ok: true, invoice: { invoice_number: "INV-1", amount: 1200.5, due_date: "2026-11-15" } });
+  it("maps lateness to deposit, late fee or pause", () => {
+    expect(termsSuggestion(3)).toMatch(/on time/u);
+    expect(termsSuggestion(7)).toMatch(/late fee/u);
+    expect(termsSuggestion(14)).toMatch(/deposit/u);
+    expect(termsSuggestion(30)).toMatch(/Pause/u);
+  });
+});
+
+describe("CSV", () => {
+  it("reads common headers including AP email and PO", () => {
+    const r = mapCsvRow({ "Invoice #": "INV-1", Customer: "Acme", Email: "x@acme.co", "AP Email": "ap@acme.co", PO: "PO-9", Balance: "$1,200.50", "Due Date": "2026-11-15" });
+    expect(r).toMatchObject({ ok: true, invoice: { invoice_number: "INV-1", amount: 1200.5, due_date: "2026-11-15", ap_email: "ap@acme.co", po_number: "PO-9" } });
     expect(mapCsvRow({ Invoice: "X", Customer: "A", Amount: "0", Due: "2026-01-01" }).ok).toBe(false);
   });
 });

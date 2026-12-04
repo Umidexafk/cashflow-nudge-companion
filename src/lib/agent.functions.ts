@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { askJson } from "./ai.server";
-import { daysOverdue, reminderBlocker, riskReason, statusForReply } from "./rules";
+import { checkDateForReply, daysOverdue, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply } from "./rules";
 
 const draftSchema = z.strictObject({ subject: z.string(), body: z.string() });
 const replySchema = z.strictObject({
@@ -17,8 +17,7 @@ export const runAgent = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { data: settingsRow } = await supabase.from("agent_settings").select("*").eq("user_id", userId).maybeSingle();
     const settings = settingsRow ?? {
-      company_name: "My company", tone: "friendly", first_reminder_days: 1, repeat_every_days: 7,
-      max_reminders: 4, require_approval: true, handoff_amount: 5000,
+      company_name: "My company", tone: "friendly", require_approval: true, handoff_amount: 5000, owner_name: "",
     };
     const { data: invoices, error } = await supabase.from("invoices").select("*").in("status", ["open", "promised"]).limit(50);
     if (error !== null) {
@@ -27,24 +26,26 @@ export const runAgent = createServerFn({ method: "POST" })
     const { data: pending } = await supabase.from("messages").select("invoice_id").eq("status", "pending_approval");
     const pendingIds = new Set((pending ?? []).map((p) => p.invoice_id));
     const today = new Date();
-    const due = invoices.filter((inv) => !pendingIds.has(inv.id) && reminderBlocker(inv, settings, today) === null).slice(0, 20);
+    const due = invoices.filter((inv) => !pendingIds.has(inv.id) && reminderBlocker(inv, today) === null).slice(0, 20);
     await Promise.all(due.map(async (inv) => {
       const overdue = daysOverdue(inv.due_date, today);
+      const owner = settings.owner_name === "" ? `the ${settings.company_name} team` : settings.owner_name;
+      const when = overdue < 0 ? `due in ${-overdue} days` : overdue === 0 ? "due today" : `${overdue} days overdue`;
       const draft = await askJson(
-        `You write short payment reminder emails for ${settings.company_name}. Tone: ${settings.tone}. Never threaten, never invent fees or legal action. Plain text, under 120 words. Include the line "Pay here: {{payment_link}}". Sign off as the ${settings.company_name} accounts team.`,
-        `Customer: ${inv.customer_name}\nContact: ${inv.contact_name ?? "there"}\nInvoice: ${inv.invoice_number}\nAmount: ${inv.amount} ${inv.currency}\nDue date: ${inv.due_date} (${overdue} days overdue)\nReminder number: ${inv.reminders_sent + 1} of ${settings.max_reminders}`,
+        `You write payment reminder emails that read like a quick personal note from ${owner} at ${settings.company_name}, never like a system email. Tone: ${settings.tone}. Body: 2-3 short lines only. Mention the contact's first name, invoice number, PO number if given, amount and due date, then the line "Pay here: {{payment_link}}". Sign off with just "${owner}". No greetings like "Dear valued customer", no bullet points, no threats, no fees or legal talk. Subject: short and plain, like "Invoice ${inv.invoice_number}".`,
+        `Contact: ${inv.contact_name ?? "there"} at ${inv.customer_name}\nInvoice: ${inv.invoice_number}${inv.po_number === null ? "" : ` (PO ${inv.po_number})`}\nAmount: ${inv.amount} ${inv.currency}\nDue date: ${inv.due_date} (${when})\nReminder ${inv.reminders_sent + 1} of 4`,
         "reminder",
         draftSchema,
       );
-      const risk = riskReason(inv, settings);
+      const risk = riskReason(inv, settings) ?? (needsUnpaidCheck(inv.confirmed_unpaid_at, today) ? "not confirmed unpaid this week" : null);
       await supabase.from("messages").insert({
         user_id: userId, invoice_id: inv.id, direction: "outbound", channel: "email",
         subject: draft.subject, body: draft.body,
-        status: risk === null ? "approved" : "pending_approval", risk_reason: risk,
+        status: "pending_approval", risk_reason: risk,
       });
       await supabase.from("agent_actions").insert({
         user_id: userId, invoice_id: inv.id, action: "drafted_reminder",
-        details: risk === null ? `Auto-approved reminder for ${inv.invoice_number}` : `Reminder for ${inv.invoice_number} sent to approval queue (${risk})`,
+        details: `Reminder ${inv.reminders_sent + 1} for ${inv.invoice_number} to ${recipientFor(inv) ?? "?"} waiting for your "still unpaid?" check${risk === null ? "" : ` (${risk})`}`,
       });
     }));
     const drafted = due.length;
@@ -75,13 +76,13 @@ export const classifyReply = createServerFn({ method: "POST" })
     const note = `${new Date().toISOString().slice(0, 10)}: ${result.summary}`;
     await supabase.from("invoices").update({
       status,
-      promised_date: result.category === "need_more_time" ? result.promised_date : inv.promised_date,
+      promised_date: checkDateForReply(result.category, result.promised_date, new Date()),
       paid_at: status === "paid" ? new Date().toISOString() : inv.paid_at,
       notes: inv.notes === null ? note : `${inv.notes}\n${note}`,
     }).eq("id", inv.id);
     await supabase.from("agent_actions").insert({
       user_id: userId, invoice_id: inv.id, action: "classified_reply",
-      details: `Reply on ${inv.invoice_number} sorted as "${result.category}" → status ${status}. ${result.summary}`,
+      details: `Reply on ${inv.invoice_number} sorted as "${result.category}" → status ${status}. ${checkDateForReply(result.category, result.promised_date, new Date()) === null ? "Removed from the reminder sequence." : "Reminders paused until the check date."} ${result.summary}`,
     });
     return { category: result.category, summary: result.summary };
   });

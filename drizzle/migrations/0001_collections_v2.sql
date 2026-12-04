@@ -1,0 +1,2 @@
+ALTER TABLE public.invoices ADD COLUMN ap_email text, ADD COLUMN po_number text, ADD COLUMN pdf_url text, ADD COLUMN confirmed_unpaid_at timestamptz;
+ALTER TABLE public.agent_settings ADD COLUMN owner_name text NOT NULL DEFAULT '', ADD COLUMN sender_email text NOT NULL DEFAULT '';
