@@ -21,8 +21,8 @@ const DAY = 86_400_000;
 /** Reminder schedule in days relative to the due date: 3 days before, due day, day 7, day 14. */
 export const SCHEDULE = [-3, 0, 7, 14] as const;
 
-/** Days overdue during which the owner is told to call. */
-export const CALL_WINDOW = { from: 7, to: 14 } as const;
+/** The owner takes over with a call after the final day-14 reminder. */
+export const CALL_AFTER_DAYS_OVERDUE = 14;
 
 /** Days after which the owner must re-confirm an invoice is still unpaid. */
 export const UNPAID_CHECK_DAYS = 7;
@@ -93,7 +93,7 @@ export function callDue(inv: InvoiceForRules, today: Date): boolean {
     return false;
   }
   const d = daysOverdue(inv.due_date, today);
-  return d >= CALL_WINDOW.from && d <= CALL_WINDOW.to;
+  return d > CALL_AFTER_DAYS_OVERDUE;
 }
 
 /**

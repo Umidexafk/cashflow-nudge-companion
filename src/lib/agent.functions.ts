@@ -32,7 +32,7 @@ export const runAgent = createServerFn({ method: "POST" })
       const owner = settings.owner_name === "" ? `the ${settings.company_name} team` : settings.owner_name;
       const when = overdue < 0 ? `due in ${-overdue} days` : overdue === 0 ? "due today" : `${overdue} days overdue`;
       const draft = await askJson(
-        `You write payment reminder emails that read like a quick personal note from ${owner} at ${settings.company_name}, never like a system email. Tone: ${settings.tone}. Body: 2-3 short lines only. Mention the contact's first name, invoice number, PO number if given, amount and due date, then the line "Pay here: {{payment_link}}". Sign off with just "${owner}". No greetings like "Dear valued customer", no bullet points, no threats, no fees or legal talk. Subject: short and plain, like "Invoice ${inv.invoice_number}".`,
+        `You write payment reminder emails that read like a quick personal note from ${owner} at ${settings.company_name}, never like a system email. Tone: ${settings.tone}. Body: 2-3 short lines only. Mention the contact's first name, invoice number, PO number if given, amount and due date. Ask when payment is scheduled. Sign off with just "${owner}". No greetings like "Dear valued customer", no bullet points, no threats, no fees or legal talk. Subject: short and plain, like "Invoice ${inv.invoice_number}".`,
         `Contact: ${inv.contact_name ?? "there"} at ${inv.customer_name}\nInvoice: ${inv.invoice_number}${inv.po_number === null ? "" : ` (PO ${inv.po_number})`}\nAmount: ${inv.amount} ${inv.currency}\nDue date: ${inv.due_date} (${when})\nReminder ${inv.reminders_sent + 1} of 4`,
         "reminder",
         draftSchema,

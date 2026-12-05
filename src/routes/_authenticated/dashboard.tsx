@@ -97,7 +97,7 @@ function Dashboard(): React.JSX.Element {
                 <p className="mt-1 text-muted-foreground">{callScript(i, settings?.owner_name ?? "")}</p>
               </li>
             ))}
-            {calls.length === 0 && <li className="px-5 py-4 text-sm text-muted-foreground">No calls due. The agent hands invoices over between day 7 and day 14.</li>}
+            {calls.length === 0 && <li className="px-5 py-4 text-sm text-muted-foreground">No calls due. The agent hands invoices over after the day-14 reminder.</li>}
           </ul>
         </div>
       </div>

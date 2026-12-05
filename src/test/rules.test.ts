@@ -58,11 +58,11 @@ describe("safety checks", () => {
     expect(needsUnpaidCheck("2026-11-30T12:00:00Z", today)).toBe(false);
     expect(needsUnpaidCheck("2026-11-26T12:00:00Z", today)).toBe(true);
   });
-  it("says to call between day 7 and day 14", () => {
-    expect(callDue({ ...inv, due_date: "2026-11-27" }, today)).toBe(false);
-    expect(callDue({ ...inv, due_date: "2026-11-26" }, today)).toBe(true);
-    expect(callDue({ ...inv, due_date: "2026-11-19" }, today)).toBe(true);
-    expect(callDue({ ...inv, due_date: "2026-11-18" }, today)).toBe(false);
+  it("says to call only after the day-14 reminder", () => {
+    expect(callDue({ ...inv, due_date: "2026-11-26" }, today)).toBe(false);
+    expect(callDue({ ...inv, due_date: "2026-11-19" }, today)).toBe(false);
+    expect(callDue({ ...inv, due_date: "2026-11-18" }, today)).toBe(true);
+    expect(callDue({ ...inv, due_date: "2026-10-01" }, today)).toBe(true);
   });
   it("sends large invoices for approval", () => {
     expect(riskReason({ ...inv, amount: 6000 }, rules)).toBe("large invoice");
