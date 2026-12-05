@@ -1,22 +1,23 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bot } from "lucide-react";
+import { Bot, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { runAgent } from "@/lib/agent.functions";
-import { invoicesQuery, messagesQuery } from "@/lib/queries";
-import { daysOverdue } from "@/lib/rules";
+import { invoicesQuery, messagesQuery, settingsQuery } from "@/lib/queries";
+import { callDue, callScript, daysOverdue, needsUnpaidCheck } from "@/lib/rules";
 import { money } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
-  head: () => ({ meta: [{ title: "Dashboard — PaidUp" }, { name: "description", content: "Your collections at a glance." }, { property: "og:title", content: "Dashboard — PaidUp" }, { property: "og:description", content: "Collections overview." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Dashboard — PaidUp" }, { name: "description", content: "Your collections, unpaid checks and calls at a glance." }, { property: "og:title", content: "Dashboard — PaidUp" }, { property: "og:description", content: "Collections overview and follow-up checks." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Dashboard,
 });
 
 function Dashboard(): React.JSX.Element {
   const { data: invoices = [] } = useQuery(invoicesQuery);
   const { data: messages = [] } = useQuery(messagesQuery);
+  const { data: settings } = useQuery(settingsQuery);
   const qc = useQueryClient();
   const run = useServerFn(runAgent);
   const agent = useMutation({
@@ -30,6 +31,8 @@ function Dashboard(): React.JSX.Element {
 
   const today = new Date();
   const overdue = invoices.filter((i) => i.status !== "paid" && daysOverdue(i.due_date, today) > 0);
+  const calls = invoices.filter((i) => callDue(i, today));
+  const unpaidChecks = invoices.filter((i) => (i.status === "open" || i.status === "promised") && needsUnpaidCheck(i.confirmed_unpaid_at, today));
   const stats = [
     { label: "Overdue total", value: money(overdue.reduce((s, i) => s + i.amount, 0)), sub: `${overdue.length} invoices` },
     { label: "Cash recovered", value: money(invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.amount, 0)), sub: "marked paid" },
@@ -65,17 +68,38 @@ function Dashboard(): React.JSX.Element {
           </div>
         ))}
       </div>
-      <div className="rounded-xl border bg-card">
-        <h2 className="border-b px-5 py-3 font-semibold">Most overdue</h2>
-        <ul>
-          {overdue.slice(0, 6).map((i) => (
-            <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b px-5 py-3 text-sm last:border-0">
-              <span className="truncate"><span className="font-medium">{i.customer_name}</span> · {i.invoice_number}</span>
-              <span className="text-right">{money(i.amount, i.currency)} · <span className="text-destructive">{daysOverdue(i.due_date, today)}d</span></span>
-            </li>
-          ))}
-          {overdue.length === 0 && <li className="px-5 py-4 text-sm text-muted-foreground">Nothing overdue.</li>}
-        </ul>
+      {unpaidChecks.length > 0 && (
+        <div className="rounded-xl border bg-warning/15 p-5">
+          <h2 className="font-semibold">Still-unpaid checks ({unpaidChecks.length})</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Check your accounting records before approving these customers' next reminders. Nothing can be copied or sent without your confirmation.</p>
+          <Button asChild size="sm" className="mt-3"><Link to="/approvals">Review reminders</Link></Button>
+        </div>
+      )}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border bg-card">
+          <h2 className="border-b px-5 py-3 font-semibold">Most overdue</h2>
+          <ul>
+            {overdue.slice(0, 6).map((i) => (
+              <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b px-5 py-3 text-sm last:border-0">
+                <span className="truncate"><span className="font-medium">{i.customer_name}</span> · {i.invoice_number}</span>
+                <span className="text-right">{money(i.amount, i.currency)} · <span className="text-destructive">{daysOverdue(i.due_date, today)}d</span></span>
+              </li>
+            ))}
+            {overdue.length === 0 && <li className="px-5 py-4 text-sm text-muted-foreground">Nothing overdue.</li>}
+          </ul>
+        </div>
+        <div className="rounded-xl border bg-card">
+          <h2 className="flex items-center gap-2 border-b px-5 py-3 font-semibold"><Phone className="size-4 text-primary" />Time to call</h2>
+          <ul>
+            {calls.slice(0, 4).map((i) => (
+              <li key={i.id} className="border-b px-5 py-4 text-sm last:border-0">
+                <p className="font-medium">{i.customer_name} · {i.invoice_number}</p>
+                <p className="mt-1 text-muted-foreground">{callScript(i, settings?.owner_name ?? "")}</p>
+              </li>
+            ))}
+            {calls.length === 0 && <li className="px-5 py-4 text-sm text-muted-foreground">No calls due. The agent hands invoices over between day 7 and day 14.</li>}
+          </ul>
+        </div>
       </div>
     </div>
   );

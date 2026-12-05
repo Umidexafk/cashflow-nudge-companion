@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/invoices")({
   component: Invoices,
 });
 
-const SAMPLE = "invoice_number,customer_name,contact_name,contact_email,contact_phone,amount,currency,due_date\nINV-1001,Acme Ltd,Jane Doe,jane@acme.com,+15551234567,1200,USD,2026-11-01\n";
+const SAMPLE = "invoice_number,customer_name,contact_name,contact_email,ap_email,po_number,contact_phone,amount,currency,due_date\nINV-1001,Acme Ltd,Jane Doe,jane@acme.com,ap@acme.com,PO-1042,+15551234567,1200,USD,2026-11-01\n";
 
 function Invoices(): React.JSX.Element {
   const { data: invoices = [] } = useQuery(invoicesQuery);
@@ -86,7 +86,7 @@ function Invoices(): React.JSX.Element {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl font-bold">Invoices</h1>
-          <p className="text-muted-foreground">Upload a CSV exported from your accounting software.</p>
+          <p className="text-muted-foreground">Upload a CSV with AP email and PO number if you have them. Replies pause the follow-up schedule.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild>
@@ -112,8 +112,8 @@ function Invoices(): React.JSX.Element {
               const d = daysOverdue(i.due_date, today);
               return (
                 <tr key={i.id} className="border-t align-top">
-                  <td className="px-4 py-3 font-medium">{i.invoice_number}</td>
-                  <td className="px-4 py-3">{i.customer_name}<div className="text-xs text-muted-foreground">{i.contact_email ?? "no email"}</div>{i.notes !== null && <div className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{i.notes}</div>}</td>
+                  <td className="px-4 py-3 font-medium">{i.invoice_number}{i.po_number !== null && <div className="text-xs font-normal text-muted-foreground">PO {i.po_number}</div>}</td>
+                  <td className="px-4 py-3">{i.customer_name}<div className="text-xs text-muted-foreground">{i.contact_email ?? "no contact email"}</div><div className="text-xs text-muted-foreground">AP: {i.ap_email ?? "not provided"}</div>{i.notes !== null && <div className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{i.notes}</div>}</td>
                   <td className="px-4 py-3">{money(i.amount, i.currency)}</td>
                   <td className="px-4 py-3">{i.due_date}{d > 0 && i.status !== "paid" && <div className="text-xs text-destructive">{d} days late</div>}</td>
                   <td className="px-4 py-3"><span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{statusLabel(i.status)}</span>{i.promised_date !== null && <div className="text-xs text-muted-foreground">by {i.promised_date}</div>}</td>

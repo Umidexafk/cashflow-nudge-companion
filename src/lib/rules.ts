@@ -151,7 +151,7 @@ export function riskReason(inv: InvoiceForRules, rules: AgentRules): string | nu
  * @param owner - owner's name
  * @returns the script
  */
-export function callScript(inv: { customer_name: string; contact_name: string | null; invoice_number: string; amount: string; due_date: string }, owner: string): string {
+export function callScript(inv: { customer_name: string; contact_name: string | null; invoice_number: string; amount: string | number; due_date: string }, owner: string): string {
   const who = inv.contact_name ?? "there";
   const me = owner === "" ? "me" : owner;
   return `Hi ${who}, it's ${me}. Quick call about invoice ${inv.invoice_number} for ${inv.amount}, due ${inv.due_date}. Has it reached the right person? Is anything holding it up? Can we agree on a payment date today?`;
@@ -213,7 +213,7 @@ export function latePayers(invoices: Array<PayerInvoice>, today: Date): Array<La
     const openOverdue = list.filter((i) => i.status !== "paid" && daysOverdue(i.due_date, today) > 0).length;
     out.push({ customer, invoices: list.length, avgDaysLate: avg, openOverdue, suggestion: termsSuggestion(avg) });
   }
-  return out.sort((a, b) => b.avgDaysLate - a.avgDaysLate);
+  return out.toSorted((a, b) => b.avgDaysLate - a.avgDaysLate);
 }
 
 export type ReplyCategory = "paid" | "dispute" | "need_more_time" | "wrong_person" | "other";
