@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callDue, checkDateForReply, latePayers, mapCsvRow, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
+import { approvalBlocker, callDue, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
 import type { AgentRules, InvoiceForRules } from "@/lib/rules";
 
 const rules: AgentRules = { require_approval: false, handoff_amount: 5000 };
@@ -72,6 +72,17 @@ describe("safety checks", () => {
 });
 
 describe("late payers", () => {
+  it("calculates days-to-pay from issue date to actual payment, not import date", () => {
+    const result = latePayers([
+      { customer_name: "Acme", status: "paid", issued_date: "2026-10-01", due_date: "2026-10-31", paid_at: "2026-11-10" },
+      { customer_name: "Acme", status: "paid", issued_date: "2026-11-01", due_date: "2026-11-15", paid_at: "2026-11-21" },
+      { customer_name: "Acme", status: "open", due_date: "2026-09-01", paid_at: null },
+    ], today);
+    expect(result[0]).toMatchObject({ avgDaysToPay: 30, avgDaysLate: 8, paidInvoices: 2, latePayments: 2, openOverdue: 1 });
+  });
+  it("does not invent payment times for unpaid invoices or missing history", () => {
+    expect(latePayers([{ customer_name: "New", status: "open", due_date: "2026-01-01", paid_at: null }], today)[0]).toMatchObject({ avgDaysLate: null, avgDaysToPay: null, paidInvoices: 0 });
+  });
   it("averages days late per customer and suggests terms", () => {
     const r = latePayers([
       { customer_name: "Slow", status: "paid", due_date: "2026-10-01", paid_at: "2026-11-10T00:00:00Z" },
@@ -90,9 +101,32 @@ describe("late payers", () => {
 });
 
 describe("CSV", () => {
+  it("imports actual issue and payment dates for completed invoices", () => {
+    expect(mapCsvRow({ Invoice: "H-1", Customer: "Acme", Amount: "100", "Due Date": "2026-11-01", invoice_date: "2026-10-01", paid_date: "2026-11-10" })).toMatchObject({ ok: true, invoice: { issued_date: "2026-10-01", paid_at: "2026-11-10T00:00:00.000Z", status: "paid" } });
+  });
   it("reads common headers including AP email and PO", () => {
     const r = mapCsvRow({ "Invoice #": "INV-1", Customer: "Acme", Email: "x@acme.co", "AP Email": "ap@acme.co", PO: "PO-9", Balance: "$1,200.50", "Due Date": "2026-11-15" });
     expect(r).toMatchObject({ ok: true, invoice: { invoice_number: "INV-1", amount: 1200.5, due_date: "2026-11-15", ap_email: "ap@acme.co", po_number: "PO-9" } });
     expect(mapCsvRow({ Invoice: "X", Customer: "A", Amount: "0", Due: "2026-01-01" }).ok).toBe(false);
+  });
+});
+
+describe("Monday routine", () => {
+  it("starts on Monday including Sunday and year boundaries", () => {
+    expect(mondayOfWeek(new Date("2026-12-06T12:00:00Z")).toISOString()).toBe("2026-11-30T00:00:00.000Z");
+    expect(mondayOfWeek(new Date("2026-12-07T09:00:00Z")).toISOString()).toBe("2026-12-07T00:00:00.000Z");
+    expect(mondayOfWeek(new Date("2027-01-01T00:00:00Z")).toISOString()).toBe("2026-12-28T00:00:00.000Z");
+  });
+});
+
+describe("approval-to-send safeguards", () => {
+  it("requires a new unpaid confirmation for every reminder", () => {
+    expect(approvalBlocker("pending_approval", false, inv, today)).not.toBeNull();
+    expect(approvalBlocker("pending_approval", true, inv, today)).toBeNull();
+  });
+  it("blocks stale approvals after payment or a reply pause", () => {
+    expect(approvalBlocker("approved", true, { ...inv, status: "paid" }, today)).not.toBeNull();
+    expect(approvalBlocker("approved", true, { ...inv, promised_date: "2026-12-04" }, today)).not.toBeNull();
+    expect(approvalBlocker("sent", true, inv, today)).not.toBeNull();
   });
 });

@@ -110,6 +110,7 @@ export type Database = {
           due_date: string
           id: string
           invoice_number: string
+          issued_date: string | null
           last_reminded_at: string | null
           notes: string | null
           paid_at: string | null
@@ -134,6 +135,7 @@ export type Database = {
           due_date: string
           id?: string
           invoice_number: string
+          issued_date?: string | null
           last_reminded_at?: string | null
           notes?: string | null
           paid_at?: string | null
@@ -157,6 +159,7 @@ export type Database = {
           due_date?: string
           id?: string
           invoice_number?: string
+          issued_date?: string | null
           last_reminded_at?: string | null
           notes?: string | null
           paid_at?: string | null

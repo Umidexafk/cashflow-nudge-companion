@@ -1,0 +1,2 @@
+ALTER TABLE public.invoices ADD COLUMN IF NOT EXISTS issued_date date;
+COMMENT ON COLUMN public.invoices.issued_date IS 'Original invoice issue date, not the CSV import date; used for actual days-to-pay reporting.';

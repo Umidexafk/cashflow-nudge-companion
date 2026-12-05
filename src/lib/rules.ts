@@ -162,12 +162,16 @@ export interface PayerInvoice {
   status: string;
   due_date: string;
   paid_at: string | null;
+  issued_date?: string | null;
 }
 
 export interface LatePayer {
   customer: string;
   invoices: number;
-  avgDaysLate: number;
+  paidInvoices: number;
+  latePayments: number;
+  avgDaysLate: number | null;
+  avgDaysToPay: number | null;
   openOverdue: number;
   suggestion: string;
 }
@@ -203,17 +207,39 @@ export function latePayers(invoices: Array<PayerInvoice>, today: Date): Array<La
   }
   const out: Array<LatePayer> = [];
   for (const [customer, list] of by) {
-    const late = list.map((i) => {
-      if (i.paid_at !== null) {
-        return Math.max(0, daysOverdue(i.due_date, new Date(i.paid_at)));
+    const paid = list.filter((i) => i.status === "paid" && i.paid_at !== null && Number.isFinite(new Date(i.paid_at).getTime()));
+    const late = paid.map((i) => Math.max(0, daysOverdue(i.due_date, new Date(i.paid_at ?? ""))));
+    const durations = paid.flatMap((i) => {
+      if (i.issued_date === undefined || i.issued_date === null) {
+        return [];
       }
-      return i.status === "paid" ? 0 : Math.max(0, daysOverdue(i.due_date, today));
+      const days = daysOverdue(i.issued_date, new Date(i.paid_at ?? ""));
+      return Number.isFinite(days) && days >= 0 ? [days] : [];
     });
-    const avg = Math.round(late.reduce((s, d) => s + d, 0) / late.length);
+    const avg = late.length === 0 ? null : Math.round(late.reduce((s, d) => s + d, 0) / late.length);
+    const avgDaysToPay = durations.length === 0 ? null : Math.round(durations.reduce((s, d) => s + d, 0) / durations.length);
     const openOverdue = list.filter((i) => i.status !== "paid" && daysOverdue(i.due_date, today) > 0).length;
-    out.push({ customer, invoices: list.length, avgDaysLate: avg, openOverdue, suggestion: termsSuggestion(avg) });
+    out.push({ customer, invoices: list.length, paidInvoices: paid.length, latePayments: late.filter((d) => d > 0).length, avgDaysLate: avg, avgDaysToPay, openOverdue, suggestion: avg === null ? "Payment history needed" : termsSuggestion(avg) });
   }
-  return out.toSorted((a, b) => b.avgDaysLate - a.avgDaysLate);
+  return out.toSorted((a, b) => (b.avgDaysLate ?? -1) - (a.avgDaysLate ?? -1));
+}
+
+/** Start of the current Monday-to-Sunday reporting week in UTC. */
+export function mondayOfWeek(today: Date): Date {
+  const monday = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  return monday;
+}
+
+/** Enforce approval and a new unpaid confirmation on each message action. */
+export function approvalBlocker(status: string, confirmed: boolean, invoice: InvoiceForRules, today: Date): string | null {
+  if (!confirmed) {
+    return "Confirm this invoice is still unpaid.";
+  }
+  if (status !== "pending_approval" && status !== "approved") {
+    return "This reminder is no longer awaiting approval.";
+  }
+  return reminderBlocker(invoice, today);
 }
 
 export type ReplyCategory = "paid" | "dispute" | "need_more_time" | "wrong_person" | "other";
@@ -246,6 +272,9 @@ export interface CsvInvoice {
   amount: number;
   currency: string;
   due_date: string;
+  issued_date: string | null;
+  paid_at: string | null;
+  status: "open" | "paid";
 }
 
 const ALIASES: Record<keyof CsvInvoice, Array<string>> = {
@@ -259,6 +288,9 @@ const ALIASES: Record<keyof CsvInvoice, Array<string>> = {
   amount: ["amount", "balance", "amount_due", "total", "due"],
   currency: ["currency"],
   due_date: ["due_date", "due", "due date", "duedate"],
+  issued_date: ["issued_date", "invoice_date", "invoice date", "issue date"],
+  paid_at: ["paid_at", "paid_date", "paid date", "payment date"],
+  status: ["status"],
 };
 
 function pick(row: Record<string, string>, key: keyof CsvInvoice): string {
@@ -301,6 +333,16 @@ export function mapCsvRow(row: Record<string, string>): CsvRowResult {
     const v = pick(row, k);
     return v === "" ? null : v;
   };
+  const issuedRaw = opt("issued_date");
+  const paidRaw = opt("paid_at");
+  const issued = issuedRaw === null ? null : new Date(issuedRaw);
+  const paid = paidRaw === null ? null : new Date(paidRaw);
+  if ((issued !== null && Number.isNaN(issued.getTime())) || (paid !== null && Number.isNaN(paid.getTime()))) {
+    return { ok: false, error: `invoice ${number}: invalid issue or payment date` };
+  }
+  if (issued !== null && (issued > due || (paid !== null && paid < issued))) {
+    return { ok: false, error: `invoice ${number}: issue date must precede due and payment dates` };
+  }
   const invoice: CsvInvoice = {
     invoice_number: number,
     customer_name: customer,
@@ -312,6 +354,9 @@ export function mapCsvRow(row: Record<string, string>): CsvRowResult {
     amount,
     currency: (opt("currency") ?? "USD").toUpperCase(),
     due_date: due.toISOString().slice(0, 10),
+    issued_date: issued === null ? null : issued.toISOString().slice(0, 10),
+    paid_at: paid === null ? null : paid.toISOString(),
+    status: paid !== null || opt("status")?.toLowerCase() === "paid" ? "paid" : "open",
   };
   return { ok: true, invoice };
 }

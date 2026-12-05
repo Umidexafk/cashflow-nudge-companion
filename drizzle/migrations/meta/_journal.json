@@ -15,6 +15,13 @@
       "when": 1796387491458,
       "tag": "0001_collections_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796487704198,
+      "tag": "0002_invoice_payment_history",
+      "breakpoints": true
     }
   ]
 }

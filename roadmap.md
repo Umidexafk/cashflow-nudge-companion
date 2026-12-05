@@ -4,7 +4,9 @@
 - [x] Core follow-up: fixed schedule, AP email + PO number, short drafts, reply pause, unpaid confirmation
 - [x] New text style + light animations
 - [x] Verify core flow end to end in the browser
-- [ ] Email sending (needs the user's own sender domain)
+- [ ] Direct email after owner approval (blocked: no sender domain configured)
+- [ ] Weekly Monday digest page and operational email (email blocked: sender domain setup)
+- [ ] Chronic late payers report with actual payment history
 - [ ] Paddle payment links + subscription billing (needs user confirmation to enable)
-- [ ] WhatsApp / SMS channel
+- [ ] WhatsApp / SMS channel (deferred by user; not in current scope)
 - [ ] Write-back to accounting software (QuickBooks/Xero integration)
