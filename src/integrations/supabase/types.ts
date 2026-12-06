@@ -136,6 +136,7 @@ export type Database = {
       invoices: {
         Row: {
           amount: number
+          amount_received: number
           ap_email: string | null
           confirmed_unpaid_at: string | null
           contact_email: string | null
@@ -150,17 +151,22 @@ export type Database = {
           issued_date: string | null
           last_reminded_at: string | null
           notes: string | null
+          original_amount: number | null
           paid_at: string | null
+          paid_by: string | null
+          paid_by_label: string | null
           pdf_url: string | null
           po_number: string | null
           promised_date: string | null
           reminders_sent: number
           status: string
+          status_before_paid: string | null
           user_id: string
         }
         ComputedFields: never
         Insert: {
           amount?: number
+          amount_received?: number
           ap_email?: string | null
           confirmed_unpaid_at?: string | null
           contact_email?: string | null
@@ -175,16 +181,21 @@ export type Database = {
           issued_date?: string | null
           last_reminded_at?: string | null
           notes?: string | null
+          original_amount?: number | null
           paid_at?: string | null
+          paid_by?: string | null
+          paid_by_label?: string | null
           pdf_url?: string | null
           po_number?: string | null
           promised_date?: string | null
           reminders_sent?: number
           status?: string
+          status_before_paid?: string | null
           user_id?: string
         }
         Update: {
           amount?: number
+          amount_received?: number
           ap_email?: string | null
           confirmed_unpaid_at?: string | null
           contact_email?: string | null
@@ -199,12 +210,16 @@ export type Database = {
           issued_date?: string | null
           last_reminded_at?: string | null
           notes?: string | null
+          original_amount?: number | null
           paid_at?: string | null
+          paid_by?: string | null
+          paid_by_label?: string | null
           pdf_url?: string | null
           po_number?: string | null
           promised_date?: string | null
           reminders_sent?: number
           status?: string
+          status_before_paid?: string | null
           user_id?: string
         }
         Relationships: []

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalBlocker, parseCellDate, recordsFromGrid, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
+import { applyPayment, markPaidWarning, reopenStatus, approvalBlocker, parseCellDate, recordsFromGrid, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
 import type { AgentRules, CsvInvoice, InvoiceForRules } from "@/lib/rules";
 
 const rules: AgentRules = { require_approval: false, handoff_amount: 5000 };
@@ -212,5 +212,36 @@ describe("reading messy spreadsheets", () => {
   });
   it("reads US-style dates", () => {
     expect(parseCellDate("11/05/2026").toISOString().slice(0, 10)).toBe("2026-11-05");
+  });
+});
+
+describe("marking paid", () => {
+  const today = new Date("2026-12-07T10:00:00Z");
+  const row = (n: string, amount: number): CsvInvoice => ({ invoice_number: n, customer_name: "A", contact_name: null, contact_email: null, contact_phone: null, ap_email: null, po_number: null, amount, currency: "USD", due_date: "2026-12-01", issued_date: null, paid_at: null, status: "open" });
+  it("a re-upload never reopens or changes a paid invoice", () => {
+    const plan = planReupload([{ id: "p", invoice_number: "INV-P", amount: 500, due_date: "2026-11-01", status: "paid" }], [row("INV-P", 900)]);
+    expect(plan.changed).toHaveLength(0);
+    expect(plan.missing).toHaveLength(0);
+    expect(plan.added).toHaveLength(0);
+  });
+  it("compares a partly paid invoice against its original amount", () => {
+    const plan = planReupload([{ id: "x", invoice_number: "INV-X", amount: 300, original_amount: 1000, due_date: "2026-12-01", status: "open" }], [row("INV-X", 1000)]);
+    expect(plan.changed).toHaveLength(0);
+  });
+  it("asks for confirmation when a promise or unanswered reply exists", () => {
+    expect(markPaidWarning({ promised_date: "2026-12-12", status: "promised" }, false)).not.toBeNull();
+    expect(markPaidWarning({ promised_date: null, status: "open" }, true)).not.toBeNull();
+    expect(markPaidWarning({ promised_date: null, status: "open" }, false)).toBeNull();
+  });
+  it("partial payment lowers the balance and keeps chasing the rest", () => {
+    expect(applyPayment(1000, 400)).toEqual({ balance: 600, fullyPaid: false });
+    expect(applyPayment(1000, 1000)).toEqual({ balance: 0, fullyPaid: true });
+    expect(applyPayment(1000, 0)).toBeNull();
+  });
+  it("reopen restores the right status", () => {
+    expect(reopenStatus("disputed", null, today)).toBe("disputed");
+    expect(reopenStatus("promised", "2026-12-20", today)).toBe("promised");
+    expect(reopenStatus("promised", "2026-12-01", today)).toBe("open");
+    expect(reopenStatus(null, null, today)).toBe("open");
   });
 });

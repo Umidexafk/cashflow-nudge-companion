@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { actionsQuery, invoicesQuery, logAction, messagesQuery, settingsQuery } from "@/lib/queries";
+import { markInvoicePaid } from "@/lib/invoice-actions";
 import { callResultUpdate, callScript, callTodayList, dataAgeDays, daysOverdue, mondayOfWeek, needsUnpaidCheck, overdueSummary } from "@/lib/rules";
 import type { CallOutcome } from "@/lib/rules";
 import { money } from "@/lib/format";
@@ -68,6 +69,11 @@ function Digest(): React.JSX.Element {
 
   const logCall = useMutation({
     mutationFn: async ({ id, outcome }: { id: string; outcome: CallOutcome }) => {
+      const target = invoices.find((i) => i.id === id);
+      if (outcome === "paid" && target !== undefined) {
+        await markInvoicePaid(target, "after your call");
+        return;
+      }
       const update = callResultUpdate(outcome, outcome === "promised" ? promised : null, new Date());
       if (update === null) {
         throw new Error("Pick the date they promised.");

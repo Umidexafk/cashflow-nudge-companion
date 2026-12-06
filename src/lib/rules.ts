@@ -163,6 +163,7 @@ export interface PayerInvoice {
   due_date: string;
   paid_at: string | null;
   issued_date?: string | null;
+  amount?: number;
 }
 
 export interface LatePayer {
@@ -173,6 +174,7 @@ export interface LatePayer {
   avgDaysLate: number | null;
   avgDaysToPay: number | null;
   openOverdue: number;
+  unpaidTotal: number;
   suggestion: string;
 }
 
@@ -219,7 +221,7 @@ export function latePayers(invoices: Array<PayerInvoice>, today: Date): Array<La
     const avg = late.length === 0 ? null : Math.round(late.reduce((s, d) => s + d, 0) / late.length);
     const avgDaysToPay = durations.length === 0 ? null : Math.round(durations.reduce((s, d) => s + d, 0) / durations.length);
     const openOverdue = list.filter((i) => i.status !== "paid" && daysOverdue(i.due_date, today) > 0).length;
-    out.push({ customer, invoices: list.length, paidInvoices: paid.length, latePayments: late.filter((d) => d > 0).length, avgDaysLate: avg, avgDaysToPay, openOverdue, suggestion: avg === null ? "Payment history needed" : termsSuggestion(avg) });
+    out.push({ customer, invoices: list.length, paidInvoices: paid.length, latePayments: late.filter((d) => d > 0).length, avgDaysLate: avg, avgDaysToPay, openOverdue, unpaidTotal: list.filter((i) => i.status !== "paid").reduce((s, i) => s + (i.amount ?? 0), 0), suggestion: avg === null ? "Payment history needed" : termsSuggestion(avg) });
   }
   return out.toSorted((a, b) => (b.avgDaysLate ?? -1) - (a.avgDaysLate ?? -1));
 }
@@ -548,6 +550,7 @@ export interface ExistingInvoice {
   amount: number;
   due_date: string;
   status: string;
+  original_amount?: number | null;
 }
 
 export interface InvoiceChange {
@@ -588,14 +591,76 @@ export function planReupload(existing: Array<ExistingInvoice>, incoming: Array<C
       plan.added.push(row);
       continue;
     }
-    const amountChanged = Math.abs(old.amount - row.amount) >= 0.005;
+    if (old.status === "paid") {
+      // A paid invoice is only reopened by the owner clicking Reopen, never by an upload.
+      plan.unchanged += 1;
+      continue;
+    }
+    const baseAmount = old.original_amount ?? old.amount;
+    const amountChanged = Math.abs(baseAmount - row.amount) >= 0.005;
     const dueChanged = old.due_date.slice(0, 10) !== row.due_date;
     if (amountChanged || dueChanged) {
-      plan.changed.push({ id: old.id, invoice_number: old.invoice_number, incoming: row, amountFrom: amountChanged ? old.amount : null, dueFrom: dueChanged ? old.due_date : null });
+      plan.changed.push({ id: old.id, invoice_number: old.invoice_number, incoming: row, amountFrom: amountChanged ? baseAmount : null, dueFrom: dueChanged ? old.due_date : null });
     } else {
       plan.unchanged += 1;
     }
   }
   plan.missing = existing.filter((e) => (e.status === "open" || e.status === "promised") && !seen.has(e.invoice_number.trim().toLowerCase()));
   return plan;
+}
+
+/** Statuses that keep an invoice in active views (dashboard, digest, default invoice list). */
+export function isActiveInvoice(status: string): boolean {
+  return status !== "paid";
+}
+
+/** Messages still waiting to go out; these are cancelled when the invoice is paid. */
+export const QUEUED_MESSAGE_STATUSES = ["pending_approval", "approved", "scheduled", "queued"] as const;
+
+/**
+ * Why the owner must confirm before marking paid, or null when no confirmation is needed.
+ * @param inv - the invoice
+ * @param unansweredReply - an inbound reply that has not been followed by an outbound message
+ * @returns the reason
+ */
+export function markPaidWarning(inv: { promised_date: string | null; status: string }, unansweredReply: boolean): string | null {
+  if (inv.promised_date !== null && inv.status === "promised") {
+    return `The client promised to pay by ${inv.promised_date}.`;
+  }
+  if (unansweredReply) {
+    return "This invoice has a client reply you haven't answered yet.";
+  }
+  return null;
+}
+
+/**
+ * Status to restore when a paid invoice is reopened. Reminders already sent are kept,
+ * so the schedule continues from the next step instead of resending.
+ * @param before - status saved when it was marked paid
+ * @param promisedDate - promised date, if any
+ * @param today - current date
+ * @returns the status
+ */
+export function reopenStatus(before: string | null, promisedDate: string | null, today: Date): string {
+  if (promisedDate !== null && daysOverdue(promisedDate, today) <= 0) {
+    return "promised";
+  }
+  if (before === null || before === "paid" || before === "possibly_paid" || before === "promised") {
+    return "open";
+  }
+  return before;
+}
+
+/**
+ * Apply a partial payment. Full or larger payments close the invoice.
+ * @param balance - current amount still owed
+ * @param received - amount just received
+ * @returns the new balance and whether it is fully paid, or null when received is not positive
+ */
+export function applyPayment(balance: number, received: number): { balance: number; fullyPaid: boolean } | null {
+  if (!Number.isFinite(received) || received <= 0) {
+    return null;
+  }
+  const left = Math.round((balance - received) * 100) / 100;
+  return left <= 0 ? { balance: 0, fullyPaid: true } : { balance: left, fullyPaid: false };
 }

@@ -35,7 +35,7 @@ function Dashboard(): React.JSX.Element {
   const unpaidChecks = invoices.filter((i) => (i.status === "open" || i.status === "promised") && needsUnpaidCheck(i.confirmed_unpaid_at, today));
   const stats = [
     { label: "Overdue total", value: money(overdue.reduce((s, i) => s + i.amount, 0)), sub: `${overdue.length} invoices` },
-    { label: "Cash recovered", value: money(invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.amount, 0)), sub: "marked paid" },
+    { label: "Cash recovered", value: money(invoices.reduce((s, i) => s + (i.status === "paid" && i.amount_received === 0 ? i.amount : i.amount_received), 0)), sub: "paid in full or in part" },
     { label: "Reminders sent", value: String(messages.filter((m) => m.direction === "outbound" && m.status === "sent").length), sub: `${messages.filter((m) => m.status === "pending_approval").length} awaiting approval` },
     { label: "Replies", value: String(messages.filter((m) => m.direction === "inbound").length), sub: "sorted by the agent" },
     { label: "Disputes", value: String(invoices.filter((i) => i.status === "disputed").length), sub: "need a human" },

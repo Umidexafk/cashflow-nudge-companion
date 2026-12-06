@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { askJson } from "./ai.server";
-import { checkDateForReply, daysOverdue, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply } from "./rules";
+import { QUEUED_MESSAGE_STATUSES, checkDateForReply, daysOverdue, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply } from "./rules";
 
 const draftSchema = z.strictObject({ subject: z.string(), body: z.string() });
 const replySchema = z.strictObject({
@@ -78,8 +78,13 @@ export const classifyReply = createServerFn({ method: "POST" })
       status,
       promised_date: checkDateForReply(result.category, result.promised_date, new Date()),
       paid_at: status === "paid" ? new Date().toISOString() : inv.paid_at,
+      ...(status === "paid" && inv.status !== "paid" ? { paid_by: userId, paid_by_label: "client reply", status_before_paid: inv.status, original_amount: inv.original_amount ?? inv.amount, amount_received: inv.amount_received + inv.amount } : {}),
       notes: inv.notes === null ? note : `${inv.notes}\n${note}`,
     }).eq("id", inv.id);
+    if (status === "paid" && inv.status !== "paid") {
+      const { data: cancelled } = await supabase.from("messages").update({ status: "cancelled_paid" }).eq("invoice_id", inv.id).in("status", [...QUEUED_MESSAGE_STATUSES]).select("id");
+      await supabase.from("agent_actions").insert({ user_id: userId, invoice_id: inv.id, action: "marked_paid", details: `Marked paid: ${inv.invoice_number} from the client's reply. ${(cancelled ?? []).length} queued messages cancelled.` });
+    }
     await supabase.from("agent_actions").insert({
       user_id: userId, invoice_id: inv.id, action: "classified_reply",
       details: `Reply on ${inv.invoice_number} sorted as "${result.category}" → status ${status}. ${checkDateForReply(result.category, result.promised_date, new Date()) === null ? "Removed from the reminder sequence." : "Reminders paused until the check date."} ${result.summary}`,
