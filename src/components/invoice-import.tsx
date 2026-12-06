@@ -57,6 +57,13 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
     if (errors.length > 0) {
       toast.message(`${errors.length} rows skipped`, { description: errors.slice(0, 3).join("; "), duration: 10_000 });
     }
+    const uniqueNumbers = new Set(rows.map((r) => r.invoice_number.trim().toLowerCase()));
+    if (uniqueNumbers.size < rows.length) {
+      toast.warning(`${rows.length} rows, but only ${uniqueNumbers.size} different invoice number${uniqueNumbers.size === 1 ? "" : "s"}`, {
+        description: "Rows with the same invoice number count as one invoice (for example line items). Give each invoice its own number to import them separately.",
+        duration: 15_000,
+      });
+    }
     const plan = planReupload(existing, rows);
     setReview({ plan, source, accept: new Set(plan.changed.map((c) => c.id)) });
   };
