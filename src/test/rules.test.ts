@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { approvalBlocker, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
-import type { AgentRules, InvoiceForRules } from "@/lib/rules";
+import { approvalBlocker, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
+import type { AgentRules, CsvInvoice, InvoiceForRules } from "@/lib/rules";
 
 const rules: AgentRules = { require_approval: false, handoff_amount: 5000 };
 const today = new Date("2026-12-03T12:00:00Z");
@@ -164,5 +164,34 @@ describe("weekly digest", () => {
     expect(callResultUpdate("no_answer", null, now)).toEqual({});
     expect(callResultUpdate("paid", null, now)).toEqual({ status: "paid", paid_at: now.toISOString() });
     expect(callResultUpdate("dispute", null, now)).toEqual({ status: "disputed" });
+  });
+});
+
+function row(n: string, amount: number, due: string): CsvInvoice {
+  return ({ invoice_number: n, customer_name: "Acme", contact_name: null, contact_email: null, contact_phone: null, ap_email: null, po_number: null, amount, currency: "USD", due_date: due, issued_date: null, paid_at: null, status: "open" });
+}
+
+describe("smart re-upload", () => {
+  const saved = [
+    { id: "1", invoice_number: "INV-1", amount: 100, due_date: "2026-12-01", status: "open" },
+    { id: "2", invoice_number: "INV-2", amount: 200, due_date: "2026-12-01", status: "open" },
+    { id: "3", invoice_number: "INV-3", amount: 300, due_date: "2026-12-01", status: "promised" },
+    { id: "4", invoice_number: "INV-4", amount: 400, due_date: "2026-12-01", status: "paid" },
+  ];
+  it("adds new numbers, lists changes, and flags missing open invoices without marking them paid", () => {
+    const plan = planReupload(saved, [row("inv-1", 100, "2026-12-01"), row("INV-2", 250, "2026-12-01"), row("INV-9", 50, "2026-12-20")]);
+    expect(plan.added.map((r) => r.invoice_number)).toEqual(["INV-9"]);
+    expect(plan.changed).toHaveLength(1);
+    expect(plan.changed[0]?.amountFrom).toBe(200);
+    expect(plan.changed[0]?.dueFrom).toBeNull();
+    expect(plan.missing.map((m) => m.id)).toEqual(["3"]);
+    expect(plan.unchanged).toBe(1);
+  });
+  it("lists a due-date change", () => {
+    const plan = planReupload(saved, [row("INV-1", 100, "2026-12-15")]);
+    expect(plan.changed[0]?.dueFrom).toBe("2026-12-01");
+  });
+  it("does not remind possibly-paid invoices", () => {
+    expect(reminderBlocker({ ...inv, status: "possibly_paid" }, today)).not.toBeNull();
   });
 });

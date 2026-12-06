@@ -9,6 +9,7 @@ export const STATUS_LABEL = {
   promised: "Promised",
   wrong_contact: "Wrong person",
   handed_off: "With a human",
+  possibly_paid: "Possibly paid, please confirm",
 } satisfies Record<string, string>;
 
 export function statusLabel(status: string): string {

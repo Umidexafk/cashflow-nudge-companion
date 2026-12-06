@@ -61,3 +61,4 @@ them unused.
 - Every agent or user action on invoices writes a row to `agent_actions`; why: required audit log.
 - Digest figures come from pure helpers in `src/lib/rules.ts` (overdueSummary, callTodayList, callResultUpdate), never AI; why: numbers must be exact and testable.
 - Weekly digest emails are de-duplicated by `digest_runs` unique (user_id, week); why: never send twice.
+- Re-uploads are matched by invoice number via `planReupload`; missing invoices become `possibly_paid`, never `paid`; why: avoid chasing or wrongly closing invoices.

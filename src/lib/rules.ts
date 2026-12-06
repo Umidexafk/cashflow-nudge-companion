@@ -483,3 +483,61 @@ export function callResultUpdate(outcome: CallOutcome, promisedDate: string | nu
 export function dataAgeDays(uploadedAt: string | null, today: Date): number | null {
   return uploadedAt === null ? null : daysOverdue(uploadedAt, today);
 }
+
+export interface ExistingInvoice {
+  id: string;
+  invoice_number: string;
+  amount: number;
+  due_date: string;
+  status: string;
+}
+
+export interface InvoiceChange {
+  id: string;
+  invoice_number: string;
+  incoming: CsvInvoice;
+  amountFrom: number | null;
+  dueFrom: string | null;
+}
+
+export interface ReuploadPlan {
+  added: Array<CsvInvoice>;
+  changed: Array<InvoiceChange>;
+  missing: Array<ExistingInvoice>;
+  unchanged: number;
+}
+
+/**
+ * Compare a newer upload with saved invoices by invoice number.
+ * New numbers are added, amount or due-date changes are listed for the owner to approve,
+ * and open invoices missing from the file are flagged "possibly paid" (never marked paid).
+ * @param existing - saved invoices
+ * @param incoming - rows from the new file
+ * @returns the plan
+ */
+export function planReupload(existing: Array<ExistingInvoice>, incoming: Array<CsvInvoice>): ReuploadPlan {
+  const byNumber = new Map(existing.map((e) => [e.invoice_number.trim().toLowerCase(), e]));
+  const seen = new Set<string>();
+  const plan: ReuploadPlan = { added: [], changed: [], missing: [], unchanged: 0 };
+  for (const row of incoming) {
+    const key = row.invoice_number.trim().toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    const old = byNumber.get(key);
+    if (old === undefined) {
+      plan.added.push(row);
+      continue;
+    }
+    const amountChanged = Math.abs(old.amount - row.amount) >= 0.005;
+    const dueChanged = old.due_date.slice(0, 10) !== row.due_date;
+    if (amountChanged || dueChanged) {
+      plan.changed.push({ id: old.id, invoice_number: old.invoice_number, incoming: row, amountFrom: amountChanged ? old.amount : null, dueFrom: dueChanged ? old.due_date : null });
+    } else {
+      plan.unchanged += 1;
+    }
+  }
+  plan.missing = existing.filter((e) => (e.status === "open" || e.status === "promised") && !seen.has(e.invoice_number.trim().toLowerCase()));
+  return plan;
+}
