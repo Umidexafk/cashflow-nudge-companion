@@ -5,8 +5,9 @@
 - [x] New text style + light animations
 - [x] Verify core flow end to end in the browser
 - [ ] Direct email after owner approval (blocked: no sender domain configured)
-- [ ] Weekly Monday digest page and operational email (email blocked: sender domain setup)
-- [ ] Chronic late payers report with actual payment history
+- [x] Weekly Monday digest page
+- [ ] Monday digest email (blocked: sender domain setup)
+- [x] Chronic late payers report with actual payment history
 - [ ] Paddle payment links + subscription billing (needs user confirmation to enable)
 - [ ] WhatsApp / SMS channel (deferred by user; not in current scope)
 - [ ] Write-back to accounting software (QuickBooks/Xero integration)

@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { Activity, FileText, Inbox, LayoutDashboard, LogOut, Settings } from "lucide-react";
+import { Activity, CalendarCheck, FileText, TrendingDown, Inbox, LayoutDashboard, LogOut, Settings } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -13,6 +13,8 @@ const nav = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/invoices", label: "Invoices", icon: FileText },
   { to: "/approvals", label: "Approvals", icon: Inbox },
+  { to: "/digest", label: "Monday digest", icon: CalendarCheck },
+  { to: "/late-payers", label: "Late payers", icon: TrendingDown },
   { to: "/activity", label: "Activity log", icon: Activity },
   { to: "/settings", label: "Agent rules", icon: Settings },
 ] as const;

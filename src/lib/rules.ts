@@ -224,14 +224,25 @@ export function latePayers(invoices: Array<PayerInvoice>, today: Date): Array<La
   return out.toSorted((a, b) => (b.avgDaysLate ?? -1) - (a.avgDaysLate ?? -1));
 }
 
-/** Start of the current Monday-to-Sunday reporting week in UTC. */
+/**
+ * Start of the current Monday-to-Sunday reporting week in UTC.
+ * @param today - current date
+ * @returns the Monday
+ */
 export function mondayOfWeek(today: Date): Date {
   const monday = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
   monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
   return monday;
 }
 
-/** Enforce approval and a new unpaid confirmation on each message action. */
+/**
+ * Enforce approval and a new unpaid confirmation on each message action.
+ * @param status - message status
+ * @param confirmed - owner confirmed unpaid
+ * @param invoice - the invoice
+ * @param today - current date
+ * @returns a reason, or null
+ */
 export function approvalBlocker(status: string, confirmed: boolean, invoice: InvoiceForRules, today: Date): string | null {
   if (!confirmed) {
     return "Confirm this invoice is still unpaid.";
