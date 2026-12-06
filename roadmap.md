@@ -6,7 +6,9 @@
 - [x] Verify core flow end to end in the browser
 - [ ] Direct email after owner approval (blocked: no sender domain configured)
 - [x] Weekly Monday digest page
-- [ ] Monday digest email (blocked: sender domain setup)
+- [x] Digest page v2: overdue summary, call today + call log, attention, promised, top 5
+- [x] Digest schedule settings + digest_runs table
+- [ ] Weekly digest email, hourly job, test-send button (blocked: sender domain setup)
 - [x] Chronic late payers report with actual payment history
 - [ ] Paddle payment links + subscription billing (needs user confirmation to enable)
 - [ ] WhatsApp / SMS channel (deferred by user; not in current scope)

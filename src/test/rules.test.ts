@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalBlocker, callDue, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
+import { approvalBlocker, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
 import type { AgentRules, InvoiceForRules } from "@/lib/rules";
 
 const rules: AgentRules = { require_approval: false, handoff_amount: 5000 };
@@ -128,5 +128,41 @@ describe("approval-to-send safeguards", () => {
     expect(approvalBlocker("approved", true, { ...inv, status: "paid" }, today)).not.toBeNull();
     expect(approvalBlocker("approved", true, { ...inv, promised_date: "2026-12-04" }, today)).not.toBeNull();
     expect(approvalBlocker("sent", true, inv, today)).not.toBeNull();
+  });
+});
+
+describe("weekly digest", () => {
+  const base = { id: "1", status: "open", amount: 100, paid_at: null, promised_date: null, created_at: "2026-10-01T00:00:00Z" };
+  const now = new Date("2026-12-07T09:00:00Z");
+  it("buckets overdue amounts by 1-7, 8-14 and 15+ days", () => {
+    const s = overdueSummary([
+      { ...base, due_date: "2026-12-06" },
+      { ...base, due_date: "2026-11-29", amount: 200 },
+      { ...base, due_date: "2026-11-01", amount: 300 },
+      { ...base, due_date: "2026-12-10" },
+    ], now);
+    expect(s).toEqual({ total: 600, count: 3, buckets: { d1to7: 100, d8to14: 200, d15plus: 300 } });
+  });
+  it("counts an invoice paid after last Monday as overdue last Monday", () => {
+    const lastMonday = new Date("2026-11-30T09:00:00Z");
+    const i = { ...base, status: "paid", paid_at: "2026-12-03T00:00:00Z", due_date: "2026-11-20" };
+    expect(overdueAt(i, lastMonday)).toBe(true);
+    expect(overdueAt(i, now)).toBe(false);
+  });
+  it("calls 14+ days overdue and broken promises, largest first", () => {
+    const list = callTodayList([
+      { ...base, id: "a", due_date: "2026-11-23" },
+      { ...base, id: "b", due_date: "2026-11-24" },
+      { ...base, id: "c", status: "promised", promised_date: "2026-12-05", due_date: "2026-12-01", amount: 900 },
+      { ...base, id: "d", status: "promised", promised_date: "2026-12-09", due_date: "2026-11-01" },
+    ], now);
+    expect(list.map((i) => i.id)).toEqual(["c", "a"]);
+  });
+  it("maps call results to invoice changes", () => {
+    expect(callResultUpdate("promised", "2026-12-12", now)).toEqual({ status: "promised", promised_date: "2026-12-12" });
+    expect(callResultUpdate("promised", null, now)).toBeNull();
+    expect(callResultUpdate("no_answer", null, now)).toEqual({});
+    expect(callResultUpdate("paid", null, now)).toEqual({ status: "paid", paid_at: now.toISOString() });
+    expect(callResultUpdate("dispute", null, now)).toEqual({ status: "disputed" });
   });
 });

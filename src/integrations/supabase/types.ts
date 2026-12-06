@@ -56,6 +56,9 @@ export type Database = {
       agent_settings: {
         Row: {
           company_name: string
+          digest_day: number
+          digest_enabled: boolean
+          digest_hour: number
           first_reminder_days: number
           handoff_amount: number
           max_reminders: number
@@ -63,6 +66,7 @@ export type Database = {
           repeat_every_days: number
           require_approval: boolean
           sender_email: string
+          timezone: string
           tone: string
           updated_at: string
           user_id: string
@@ -70,6 +74,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           company_name?: string
+          digest_day?: number
+          digest_enabled?: boolean
+          digest_hour?: number
           first_reminder_days?: number
           handoff_amount?: number
           max_reminders?: number
@@ -77,12 +84,16 @@ export type Database = {
           repeat_every_days?: number
           require_approval?: boolean
           sender_email?: string
+          timezone?: string
           tone?: string
           updated_at?: string
           user_id?: string
         }
         Update: {
           company_name?: string
+          digest_day?: number
+          digest_enabled?: boolean
+          digest_hour?: number
           first_reminder_days?: number
           handoff_amount?: number
           max_reminders?: number
@@ -90,9 +101,35 @@ export type Database = {
           repeat_every_days?: number
           require_approval?: boolean
           sender_email?: string
+          timezone?: string
           tone?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      digest_runs: {
+        Row: {
+          id: string
+          sent_at: string
+          status: string
+          user_id: string
+          week: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          sent_at?: string
+          status?: string
+          user_id?: string
+          week: string
+        }
+        Update: {
+          id?: string
+          sent_at?: string
+          status?: string
+          user_id?: string
+          week?: string
         }
         Relationships: []
       }

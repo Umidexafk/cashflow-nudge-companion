@@ -15,7 +15,8 @@ export const Route = createFileRoute("/_authenticated/settings")({
   component: Settings,
 });
 
-const defaults = { company_name: "My company", owner_name: "", sender_email: "", tone: "friendly", first_reminder_days: -3, repeat_every_days: 7, max_reminders: 4, require_approval: true, handoff_amount: 5000 };
+const defaults = { company_name: "My company", owner_name: "", sender_email: "", tone: "friendly", first_reminder_days: -3, repeat_every_days: 7, max_reminders: 4, require_approval: true, handoff_amount: 5000, digest_enabled: true, digest_day: 1, digest_hour: 8, timezone: "UTC" };
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const schedule = ["3 days before the due date", "On the due date", "7 days after the due date", "14 days after the due date", "Then it is time for you to call"];
 
 function Settings(): React.JSX.Element {
@@ -86,6 +87,34 @@ function Settings(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">Recommended while you get started. You always confirm the invoice is still unpaid.</p>
           </div>
           <Switch checked={form.require_approval} onCheckedChange={(v) => { setForm({ ...form, require_approval: v }); }} />
+        </div>
+        <div className="space-y-3 rounded-lg bg-muted p-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="font-medium">Weekly digest email</p>
+              <p className="text-xs text-muted-foreground">Sends once your email domain is set up. Until then, open the digest page any time.</p>
+            </div>
+            <Switch aria-label="Weekly digest email" checked={form.digest_enabled} onCheckedChange={(v) => { setForm({ ...form, digest_enabled: v }); }} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="digest_day">Day</Label>
+              <select id="digest_day" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.digest_day} onChange={(e) => { setForm({ ...form, digest_day: Number(e.target.value) }); }}>
+                {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="digest_hour">Hour</Label>
+              <select id="digest_hour" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.digest_hour} onChange={(e) => { setForm({ ...form, digest_hour: Number(e.target.value) }); }}>
+                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${String(h).padStart(2, "0")}:00`}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="timezone">Timezone</Label>
+              <Input id="timezone" value={form.timezone} onChange={(e) => { setForm({ ...form, timezone: e.target.value }); }} />
+              <button type="button" className="text-xs text-primary underline" onClick={() => { setForm({ ...form, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }); }}>Use my timezone</button>
+            </div>
+          </div>
         </div>
         <Button onClick={() => { void save(); }}>Save rules</Button>
       </div>

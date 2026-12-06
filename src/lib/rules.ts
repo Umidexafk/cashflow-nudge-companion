@@ -371,3 +371,115 @@ export function mapCsvRow(row: Record<string, string>): CsvRowResult {
   };
   return { ok: true, invoice };
 }
+
+export interface DigestInvoice {
+  id: string;
+  status: string;
+  due_date: string;
+  amount: number;
+  paid_at: string | null;
+  promised_date: string | null;
+  created_at: string;
+}
+
+/**
+ * Whether an invoice was overdue and unpaid at a given moment.
+ * @param inv - the invoice
+ * @param at - the moment to check
+ * @returns true when overdue then
+ */
+export function overdueAt(inv: DigestInvoice, at: Date): boolean {
+  if (new Date(inv.created_at) > at) {
+    return false;
+  }
+  const paidBefore = inv.paid_at !== null && new Date(inv.paid_at) <= at;
+  const closed = inv.status !== "paid" && inv.status !== "open" && inv.status !== "promised";
+  return !paidBefore && !closed && !(inv.status === "paid" && inv.paid_at === null) && daysOverdue(inv.due_date, at) > 0;
+}
+
+export interface OverdueSummary {
+  total: number;
+  count: number;
+  buckets: { d1to7: number; d8to14: number; d15plus: number };
+}
+
+/**
+ * Overdue totals and aging buckets (1-7, 8-14, 15+ days) at a moment.
+ * @param invoices - all invoices
+ * @param at - the moment to check
+ * @returns the summary
+ */
+export function overdueSummary(invoices: Array<DigestInvoice>, at: Date): OverdueSummary {
+  const list = invoices.filter((i) => overdueAt(i, at));
+  const buckets = { d1to7: 0, d8to14: 0, d15plus: 0 };
+  for (const i of list) {
+    const d = daysOverdue(i.due_date, at);
+    if (d <= 7) {
+      buckets.d1to7 += i.amount;
+    } else if (d <= 14) {
+      buckets.d8to14 += i.amount;
+    } else {
+      buckets.d15plus += i.amount;
+    }
+  }
+  return { total: list.reduce((s, i) => s + i.amount, 0), count: list.length, buckets };
+}
+
+/**
+ * Invoices the owner should phone today: 14+ days overdue, or a promised date that passed unpaid. Largest first.
+ * @param invoices - all invoices
+ * @param today - current date
+ * @returns invoices to call
+ */
+export function callTodayList<T extends DigestInvoice>(invoices: Array<T>, today: Date): Array<T> {
+  return invoices
+    .filter((i) => i.status === "open" || i.status === "promised")
+    .filter((i) => {
+      if (i.promised_date !== null) {
+        return daysOverdue(i.promised_date, today) > 0;
+      }
+      return daysOverdue(i.due_date, today) >= CALL_AFTER_DAYS_OVERDUE;
+    })
+    .toSorted((a, b) => b.amount - a.amount);
+}
+
+export type CallOutcome = "promised" | "no_answer" | "paid" | "dispute";
+
+export interface CallUpdate {
+  status?: string;
+  promised_date?: string;
+  paid_at?: string;
+}
+
+/**
+ * Invoice change after logging a call.
+ * @param outcome - what happened on the call
+ * @param promisedDate - YYYY-MM-DD date the client promised, for "promised"
+ * @param now - current time
+ * @returns the fields to update, or null when the outcome is invalid
+ */
+export function callResultUpdate(outcome: CallOutcome, promisedDate: string | null, now: Date): CallUpdate | null {
+  if (outcome === "no_answer") {
+    return {};
+  }
+  if (outcome === "paid") {
+    return { status: "paid", paid_at: now.toISOString() };
+  }
+  if (outcome === "dispute") {
+    return { status: "disputed" };
+  }
+  if (promisedDate === null || !/^\d{4}-\d{2}-\d{2}$/u.test(promisedDate)) {
+    return null;
+  }
+  return { status: "promised", promised_date: promisedDate };
+}
+
+/**
+ * Days since the last CSV upload.
+ * @param uploadedAt - time of the last upload, or null
+ * @param today - current date
+ * @returns days, or null when never uploaded
+ */
+export function dataAgeDays(uploadedAt: string | null, today: Date): number | null {
+  return uploadedAt === null ? null : daysOverdue(uploadedAt, today);
+}

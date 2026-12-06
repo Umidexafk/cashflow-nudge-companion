@@ -59,3 +59,5 @@ them unused.
 - Signed-in app pages live under `src/routes/_authenticated/` with `ssr: false`; why: data is read with the browser client under RLS.
 - `src/generated/**` and `src/ai-gateway.types.ts` are SDK-generated and skipped by Oxlint; why: generated output, like src/integrations.
 - Every agent or user action on invoices writes a row to `agent_actions`; why: required audit log.
+- Digest figures come from pure helpers in `src/lib/rules.ts` (overdueSummary, callTodayList, callResultUpdate), never AI; why: numbers must be exact and testable.
+- Weekly digest emails are de-duplicated by `digest_runs` unique (user_id, week); why: never send twice.

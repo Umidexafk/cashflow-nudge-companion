@@ -68,6 +68,13 @@ function Dashboard(): React.JSX.Element {
           </div>
         ))}
       </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl border bg-card p-5">
+        <div className="min-w-0">
+          <h2 className="font-semibold">Monday digest</h2>
+          <p className="text-sm text-muted-foreground">Your weekly routine: what's overdue, who to call, and what needs you.</p>
+        </div>
+        <Button asChild size="sm"><Link to="/digest">Open digest</Link></Button>
+      </div>
       {unpaidChecks.length > 0 && (
         <div className="rounded-xl border bg-warning/15 p-5">
           <h2 className="font-semibold">Still-unpaid checks ({unpaidChecks.length})</h2>
