@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { logAction } from "@/lib/queries";
-import { mapCsvRow, planReupload } from "@/lib/rules";
+import { mapCsvRow, planReupload, recordsFromGrid } from "@/lib/rules";
 import type { CsvInvoice, ExistingInvoice, ReuploadPlan } from "@/lib/rules";
 import { money } from "@/lib/format";
 
@@ -34,23 +34,28 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
   const [review, setReview] = useState<{ plan: ReuploadPlan; source: string; accept: Set<string> } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const handleRows = (raw: Array<Record<string, string>>, source: string): void => {
+  const handleGrid = (grid: Array<Array<string>>, source: string): void => {
+    const { records, header } = recordsFromGrid(grid);
     const rows: Array<CsvInvoice> = [];
-    let skipped = 0;
-    for (const r of raw) {
+    const errors: Array<string> = [];
+    for (const r of records) {
       const m = mapCsvRow(r);
       if (m.ok) {
         rows.push(m.invoice);
       } else {
-        skipped += 1;
+        errors.push(m.error);
       }
     }
     if (rows.length === 0) {
-      toast.error("No usable invoices found. Check the column names against the sample CSV.");
+      const cols = header.filter((h) => h !== "").join(", ");
+      toast.error(`No usable invoices found in ${source}.`, {
+        description: `Columns we saw: ${cols === "" ? "none" : cols}. We need an invoice number, customer, amount and due date.${errors.length > 0 ? ` First problem: ${errors[0] ?? ""}.` : ""}`,
+        duration: 15_000,
+      });
       return;
     }
-    if (skipped > 0) {
-      toast.message(`${skipped} rows skipped (missing number, customer, amount or due date).`);
+    if (errors.length > 0) {
+      toast.message(`${errors.length} rows skipped`, { description: errors.slice(0, 3).join("; "), duration: 10_000 });
     }
     const plan = planReupload(existing, rows);
     setReview({ plan, source, accept: new Set(plan.changed.map((c) => c.id)) });
@@ -66,7 +71,7 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
       }
       return;
     }
-    Papa.parse<Record<string, string>>(file, { header: true, skipEmptyLines: true, complete: (res) => { handleRows(res.data, file.name); } });
+    Papa.parse<Array<string>>(file, { header: false, skipEmptyLines: true, complete: (res) => { handleGrid(res.data, file.name); } });
   };
 
   const pickSheet = (wb: WorkBook, sheet: string, name: string): void => {
@@ -75,14 +80,14 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
     if (ws === undefined) {
       return;
     }
-    handleRows(utils.sheet_to_json<Record<string, string>>(ws, { raw: false, defval: "", dateNF: "yyyy-mm-dd" }), `${name} (${sheet})`);
+    handleGrid(utils.sheet_to_json<Array<string>>(ws, { header: 1, raw: false, defval: "", dateNF: "yyyy-mm-dd" }), `${name} (${sheet})`);
   };
 
   const onPaste = (): void => {
-    const res = Papa.parse<Record<string, string>>(pasteText.trim(), { header: true, skipEmptyLines: true });
+    const res = Papa.parse<Array<string>>(pasteText.trim(), { header: false, skipEmptyLines: true });
     setPasteOpen(false);
     setPasteText("");
-    handleRows(res.data, "pasted rows");
+    handleGrid(res.data, "pasted rows");
   };
 
   const onManual = (): void => {

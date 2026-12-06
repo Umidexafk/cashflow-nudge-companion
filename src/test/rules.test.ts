@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalBlocker, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
+import { approvalBlocker, parseCellDate, recordsFromGrid, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
 import type { AgentRules, CsvInvoice, InvoiceForRules } from "@/lib/rules";
 
 const rules: AgentRules = { require_approval: false, handoff_amount: 5000 };
@@ -193,5 +193,24 @@ describe("smart re-upload", () => {
   });
   it("does not remind possibly-paid invoices", () => {
     expect(reminderBlocker({ ...inv, status: "possibly_paid" }, today)).not.toBeNull();
+  });
+});
+
+describe("reading messy spreadsheets", () => {
+  it("finds the header row below title lines and reads common column names", () => {
+    const { records } = recordsFromGrid([
+      ["Acme Books — A/R Aging"],
+      [""],
+      ["Invoice No.", "Client Name", "Open Balance", "Date Due"],
+      ["INV-7", "Beta LLC", "$1,250.00", "15/11/2026"],
+    ]);
+    const m = mapCsvRow(records[0] ?? {});
+    expect(m.ok).toBe(true);
+    if (m.ok) {
+      expect(m.invoice).toMatchObject({ invoice_number: "INV-7", customer_name: "Beta LLC", amount: 1250, due_date: "2026-11-15" });
+    }
+  });
+  it("reads US-style dates", () => {
+    expect(parseCellDate("11/05/2026").toISOString().slice(0, 10)).toBe("2026-11-05");
   });
 });

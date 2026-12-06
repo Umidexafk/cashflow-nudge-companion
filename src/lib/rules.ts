@@ -289,33 +289,91 @@ export interface CsvInvoice {
 }
 
 const ALIASES: Record<keyof CsvInvoice, Array<string>> = {
-  invoice_number: ["invoice_number", "invoice", "invoice no", "invoice #", "number", "inv"],
-  customer_name: ["customer_name", "customer", "client", "company", "name"],
-  contact_name: ["contact_name", "contact"],
-  contact_email: ["contact_email", "email", "e-mail"],
-  contact_phone: ["contact_phone", "phone", "mobile"],
+  invoice_number: ["invoice_number", "invoice", "invoice no", "invoice #", "invoice num", "invoice id", "invoice ref", "number", "num", "no", "inv", "inv no", "doc number", "document number", "reference", "ref", "bill number", "bill no"],
+  customer_name: ["customer_name", "customer", "customer name", "client", "client name", "company", "company name", "name", "bill to", "billed to", "account", "account name", "debtor", "party", "buyer"],
+  contact_name: ["contact_name", "contact", "contact person", "attention", "attn"],
+  contact_email: ["contact_email", "email", "e-mail", "email address", "customer email", "client email"],
+  contact_phone: ["contact_phone", "phone", "mobile", "phone number", "telephone", "tel", "cell"],
   ap_email: ["ap_email", "accounts payable email", "accounts_payable_email", "billing email", "billing_email", "ap email"],
-  po_number: ["po_number", "po", "po #", "po number", "purchase order"],
-  amount: ["amount", "balance", "amount_due", "total", "due"],
-  currency: ["currency"],
-  due_date: ["due_date", "due", "due date", "duedate"],
-  issued_date: ["issued_date", "invoice_date", "invoice date", "issue date"],
-  paid_at: ["paid_at", "paid_date", "paid date", "payment date"],
-  status: ["status"],
+  po_number: ["po_number", "po", "po #", "po number", "purchase order", "po no"],
+  amount: ["amount", "balance", "amount_due", "amount due", "open balance", "balance due", "outstanding", "outstanding amount", "total", "total due", "total amount", "invoice amount", "invoice total", "grand total", "due", "value", "unpaid", "amount outstanding"],
+  currency: ["currency", "curr", "ccy"],
+  due_date: ["due_date", "due date", "duedate", "date due", "payment due", "payment due date", "due on", "due by", "expiry date"],
+  issued_date: ["issued_date", "invoice_date", "invoice date", "issue date", "date issued", "date", "txn date", "transaction date", "created"],
+  paid_at: ["paid_at", "paid_date", "paid date", "payment date", "date paid"],
+  status: ["status", "state", "payment status"],
 };
+
+function normKey(k: string): string {
+  return k.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
+}
 
 function pick(row: Record<string, string>, key: keyof CsvInvoice): string {
   const norm: Record<string, string> = {};
   for (const [k, v] of Object.entries(row)) {
-    norm[k.trim().toLowerCase()] = v;
+    norm[normKey(k)] = v;
   }
   for (const alias of ALIASES[key]) {
-    const v = norm[alias];
+    const v = norm[normKey(alias)];
     if (v !== undefined && v.trim() !== "") {
       return v.trim();
     }
   }
   return "";
+}
+
+function headerScore(cells: Array<string>): number {
+  const keys = new Set(cells.map((c) => normKey(c)));
+  const fields: Array<keyof CsvInvoice> = ["invoice_number", "customer_name", "amount", "due_date"];
+  return fields.filter((f) => ALIASES[f].some((a) => keys.has(normKey(a)))).length;
+}
+
+/**
+ * Turn a raw sheet (rows of cells) into records, finding the header row even below title lines.
+ * @param grid - rows of cell text
+ * @returns records keyed by header, and the header found
+ */
+export interface SheetRecords {
+  records: Array<Record<string, string>>;
+  header: Array<string>;
+}
+
+export function recordsFromGrid(grid: Array<Array<string>>): SheetRecords {
+  let best = 0;
+  let bestScore = -1;
+  for (let i = 0; i < Math.min(grid.length, 15); i++) {
+    const score = headerScore(grid[i] ?? []);
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
+  }
+  const header = (grid[best] ?? []).map((h) => h.trim());
+  const records = grid.slice(best + 1).flatMap((r) => (r.some((c) => c.trim() !== "")
+    ? [Object.fromEntries(header.map((h, i) => [h === "" ? `col${i}` : h, r[i] ?? ""]))]
+    : []));
+  return { records, header } satisfies SheetRecords;
+}
+
+/**
+ * Parse a date from a spreadsheet cell, accepting YYYY-MM-DD, MM/DD/YYYY and DD/MM/YYYY (when the day is over 12).
+ * @param raw - cell text
+ * @returns the date, invalid when unreadable
+ */
+export function parseCellDate(raw: string): Date {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/u.exec(raw.trim());
+  if (m !== null) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    const y = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]);
+    const [month, day] = a > 12 ? [b, a] : [a, b];
+    return new Date(Date.UTC(y, month - 1, day));
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/u.test(raw.trim())) {
+    return new Date(`${raw.trim()}T00:00:00Z`);
+  }
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? d : new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
 }
 
 export type CsvRowResult = { ok: true; invoice: CsvInvoice } | { ok: false; error: string };
@@ -330,7 +388,7 @@ export function mapCsvRow(row: Record<string, string>): CsvRowResult {
   const customer = pick(row, "customer_name");
   const amount = Number(pick(row, "amount").replaceAll(/[^0-9.-]/gu, ""));
   const dueRaw = pick(row, "due_date");
-  const due = new Date(dueRaw);
+  const due = parseCellDate(dueRaw);
   if (number === "" || customer === "") {
     return { ok: false, error: "missing invoice number or customer" };
   }
@@ -346,8 +404,8 @@ export function mapCsvRow(row: Record<string, string>): CsvRowResult {
   };
   const issuedRaw = opt("issued_date");
   const paidRaw = opt("paid_at");
-  const issued = issuedRaw === null ? null : new Date(issuedRaw);
-  const paid = paidRaw === null ? null : new Date(paidRaw);
+  const issued = issuedRaw === null ? null : parseCellDate(issuedRaw);
+  const paid = paidRaw === null ? null : parseCellDate(paidRaw);
   if ((issued !== null && Number.isNaN(issued.getTime())) || (paid !== null && Number.isNaN(paid.getTime()))) {
     return { ok: false, error: `invoice ${number}: invalid issue or payment date` };
   }
