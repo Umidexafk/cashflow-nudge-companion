@@ -71,7 +71,7 @@ export function InvoicePayment({ invoice, onClose }: InvoicePaymentProps): React
           <label htmlFor="payment-received" className="text-sm font-medium">Partial payment received</label>
           <div className="mt-2 flex gap-2">
             <Input id="payment-received" type="number" min="0.01" max={invoice?.amount} step="0.01" placeholder="Amount received" value={received} onChange={(e) => { setReceived(e.target.value); }} />
-            <Button variant="outline" disabled={payment.isPending || invoice === null || Number(received) <= 0 || Number(received) > (invoice?.amount ?? 0)} onClick={() => { if (invoice !== null) { payment.mutate({ inv: invoice, amount: Number(received) }); } }}>Save payment</Button>
+            <Button variant="outline" disabled={payment.isPending || invoice === null || !Number.isFinite(Number(received)) || Number(received) <= 0 || Number(received) > (invoice?.amount ?? 0)} onClick={() => { if (invoice !== null) { payment.mutate({ inv: invoice, amount: Number(received) }); } }}>Save payment</Button>
           </div>
         </div>
       </DialogContent>

@@ -47,7 +47,7 @@ function Invoices(): React.JSX.Element {
 
   const stillUnpaid = useMutation({
     mutationFn: async (id: string) => {
-      await supabase.from("invoices").update({ status: "open", confirmed_unpaid_at: new Date().toISOString() }).eq("id", id);
+      await supabase.from("invoices").update({ status: "open", confirmed_unpaid_at: new Date().toISOString() }).eq("id", id).eq("status", "possibly_paid");
       await logAction("confirmed_unpaid", "You confirmed this invoice is still unpaid; reminders resume", id);
     },
     onSuccess: async () => { await qc.invalidateQueries(); },
@@ -56,7 +56,7 @@ function Invoices(): React.JSX.Element {
   const reply = useMutation({
     mutationFn: (v: { invoiceId: string; text: string }) => classify({ data: v }),
     onSuccess: (r) => {
-      toast.success(`Sorted as "${r.category.replaceAll("_", " ")}": ${r.summary}`);
+      toast.success(`Sorted as "${r.category.replaceAll("_", " ")}": ${r.summary}${r.category === "paid" ? " Check the payment, then mark paid." : ""}`);
       setReplyFor(null);
       setReplyText("");
       void qc.invalidateQueries();
@@ -100,7 +100,7 @@ function Invoices(): React.JSX.Element {
                   <td className="px-4 py-3">{i.customer_name}<div className="text-xs text-muted-foreground">{i.contact_email ?? "no contact email"}</div><div className="text-xs text-muted-foreground">AP: {i.ap_email ?? "not provided"}</div>{i.notes !== null && <div className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{i.notes}</div>}</td>
                   <td className="px-4 py-3">{money(i.status === "paid" ? i.original_amount ?? i.amount : i.amount, i.currency)}</td>
                   <td className="px-4 py-3">{i.due_date}{d > 0 && i.status !== "paid" && <div className="text-xs text-destructive">{d} days late</div>}</td>
-                  <td className="px-4 py-3"><span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{statusLabel(i.status)}</span>{i.status === "paid" && i.paid_at !== null && <div className="text-xs text-muted-foreground">Paid {i.paid_at.slice(0, 10)}</div>}{i.amount_received > 0 && i.status !== "paid" && <div className="text-xs text-muted-foreground">{money(i.amount_received, i.currency)} received</div>}{i.promised_date !== null && <div className="text-xs text-muted-foreground">by {i.promised_date}</div>}</td>
+                  <td className="px-4 py-3"><span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{statusLabel(i.status)}</span>{i.status === "paid" && i.paid_at !== null && <div className="text-xs text-muted-foreground">Paid {i.paid_at.slice(0, 10)}{i.paid_by_label !== null && <span className="block max-w-48 break-words">by {i.paid_by_label}</span>}</div>}{i.amount_received > 0 && i.status !== "paid" && <div className="text-xs text-muted-foreground">{money(i.amount_received, i.currency)} received</div>}{i.promised_date !== null && <div className="text-xs text-muted-foreground">by {i.promised_date}</div>}</td>
                   <td className="px-4 py-3">{i.reminders_sent}</td>
                   <td className="px-4 py-3">
                     {i.status === "paid" && <div className="flex justify-end"><Button size="sm" variant="outline" disabled={reopen.isPending} onClick={() => { reopen.mutate(i); }}>Reopen</Button></div>}

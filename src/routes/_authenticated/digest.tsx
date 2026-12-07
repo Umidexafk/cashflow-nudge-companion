@@ -54,7 +54,7 @@ function Digest(): React.JSX.Element {
   const lastMonday = new Date(monday.getTime() - WEEK);
   const lastUpload = actions.find((a) => a.action === "imported_invoices")?.created_at ?? null;
   const age = dataAgeDays(lastUpload, now);
-  const current = overdueSummary(invoices, now);
+  const current = overdueSummary(invoices.filter((i) => i.status !== "paid"), now);
   const previous = overdueSummary(invoices, lastMonday);
   const change = current.total - previous.total;
   const calls = callTodayList(invoices, now);
@@ -95,7 +95,7 @@ function Digest(): React.JSX.Element {
   const confirmAll = useMutation({
     mutationFn: async () => {
       const at = new Date().toISOString();
-      const { error } = await supabase.from("invoices").update({ confirmed_unpaid_at: at }).in("id", unconfirmed.map((i) => i.id));
+      const { error } = await supabase.from("invoices").update({ confirmed_unpaid_at: at }).in("id", unconfirmed.map((i) => i.id)).neq("status", "paid");
       if (error !== null) {
         throw new Error("Couldn't confirm the invoices.");
       }

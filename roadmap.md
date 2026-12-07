@@ -15,8 +15,9 @@
 - [ ] Write-back to accounting software (QuickBooks/Xero integration)
 
 ## Current changes
-- [ ] Fresh color/font theme and signed-in public links
-- [ ] Separate late-payer report with paid history and balances
-- [ ] Atomic payment cancellation, audit, partial payment, Undo, Reopen
-- [ ] Paid invoice exclusions across active screens and safe re-upload
-- [ ] Tests, signed-in verification, and commit
+- [x] Fresh color/font theme and signed-in public links
+- [x] Separate late-payer report with paid history and balances
+- [x] Atomic payment cancellation, audit, partial payment, Undo, Reopen
+- [x] Paid invoice exclusions across active screens and safe re-upload
+- [x] Rule tests, lint, and desktop/mobile public-page verification
+- [ ] Signed-in payment verification (blocked: user-managed Supabase cannot provide a test session)

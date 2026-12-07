@@ -238,6 +238,7 @@ export type Database = {
           id: string
           invoice_id: string
           risk_reason: string | null
+          sent_at: string | null
           status: string
           subject: string | null
           user_id: string
@@ -253,6 +254,7 @@ export type Database = {
           id?: string
           invoice_id: string
           risk_reason?: string | null
+          sent_at?: string | null
           status?: string
           subject?: string | null
           user_id?: string
@@ -267,6 +269,7 @@ export type Database = {
           id?: string
           invoice_id?: string
           risk_reason?: string | null
+          sent_at?: string | null
           status?: string
           subject?: string | null
           user_id?: string

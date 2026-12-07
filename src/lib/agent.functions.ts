@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { askJson } from "./ai.server";
-import { checkDateForReply, daysOverdue, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply } from "./rules";
+import { QUEUED_MESSAGE_STATUSES, checkDateForReply, daysOverdue, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply } from "./rules";
 
 const draftSchema = z.strictObject({ subject: z.string(), body: z.string() });
 const replySchema = z.strictObject({
@@ -23,7 +23,7 @@ export const runAgent = createServerFn({ method: "POST" })
     if (error !== null) {
       throw new Error(error.message);
     }
-    const { data: pending } = await supabase.from("messages").select("invoice_id").eq("status", "pending_approval");
+    const { data: pending } = await supabase.from("messages").select("invoice_id").in("status", [...QUEUED_MESSAGE_STATUSES]);
     const pendingIds = new Set((pending ?? []).map((p) => p.invoice_id));
     const today = new Date();
     const due = invoices.filter((inv) => !pendingIds.has(inv.id) && reminderBlocker(inv, today) === null).slice(0, 20);
@@ -38,11 +38,12 @@ export const runAgent = createServerFn({ method: "POST" })
         draftSchema,
       );
       const risk = riskReason(inv, settings) ?? (needsUnpaidCheck(inv.confirmed_unpaid_at, today) ? "not confirmed unpaid this week" : null);
-      await supabase.from("messages").insert({
+      const { error: draftError } = await supabase.from("messages").insert({
         user_id: userId, invoice_id: inv.id, direction: "outbound", channel: "email",
         subject: draft.subject, body: draft.body,
         status: "pending_approval", risk_reason: risk,
       });
+      if (draftError !== null) { throw new Error("Invoice changed while drafting; refresh before running again."); }
       await supabase.from("agent_actions").insert({
         user_id: userId, invoice_id: inv.id, action: "drafted_reminder",
         details: `Reminder ${inv.reminders_sent + 1} for ${inv.invoice_number} to ${recipientFor(inv) ?? "?"} waiting for your "still unpaid?" check${risk === null ? "" : ` (${risk})`}`,
@@ -68,7 +69,7 @@ export const classifyReply = createServerFn({ method: "POST" })
       "reply_classification",
       replySchema,
     );
-    const status = inv.status === "paid" ? "paid" : statusForReply(result.category, inv.status);
+    const status = inv.status === "paid" ? "paid" : result.category === "paid" ? "possibly_paid" : statusForReply(result.category, inv.status);
     await supabase.from("messages").insert({
       user_id: userId, invoice_id: inv.id, direction: "inbound", channel: "email",
       body: data.text, status: "received", classification: result.category,
