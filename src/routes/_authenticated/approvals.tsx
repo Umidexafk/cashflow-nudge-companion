@@ -16,8 +16,8 @@ function Approvals(): React.JSX.Element {
   const { data: messages = [] } = useQuery(messagesQuery);
   const qc = useQueryClient();
   const [confirmed, setConfirmed] = useState<Set<string>>(new Set());
-  const pending = messages.filter((m) => m.status === "pending_approval");
-  const ready = messages.filter((m) => m.status === "approved");
+  const pending = messages.filter((m) => m.status === "pending_approval" && m.invoices !== null && m.invoices.status !== "paid");
+  const ready = messages.filter((m) => m.status === "approved" && m.invoices !== null && m.invoices.status !== "paid");
 
   const toggleConfirmed = (id: string, checked: boolean): void => {
     setConfirmed((current) => {
@@ -33,6 +33,8 @@ function Approvals(): React.JSX.Element {
 
   const act = useMutation({
     mutationFn: async (v: { id: string; invoiceId: string; status: "approved" | "rejected" | "sent" }) => {
+      const { data: invoice } = await supabase.from("invoices").select("status").eq("id", v.invoiceId).single();
+      if (invoice === null || invoice.status === "paid") { throw new Error("This invoice is paid; no reminder can be sent."); }
       if (v.status !== "rejected") {
         const { error } = await supabase.from("invoices").update({ confirmed_unpaid_at: new Date().toISOString() }).eq("id", v.invoiceId);
         if (error !== null) {

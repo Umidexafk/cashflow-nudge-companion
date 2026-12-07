@@ -5,7 +5,7 @@ import { latePayers } from "@/lib/rules";
 import { money } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/late-payers")({
-  head: () => ({ meta: [{ title: "Late payers — PaidUp" }, { name: "description", content: "Which clients pay late, and what to change." }] }),
+  head: () => ({ meta: [{ title: "Late payers — PaidUp" }, { name: "description", content: "Client payment history, average payment times and unpaid balances." }, { property: "og:title", content: "Late payers — PaidUp" }, { property: "og:description", content: "Client payment history, average payment times and unpaid balances." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: LatePayers,
 });
 
@@ -27,7 +27,7 @@ function LatePayers(): React.JSX.Element {
             <thead className="bg-muted text-left text-muted-foreground"><tr>{["Client", "Invoices", "Avg days to pay", "Avg days overdue", "Unpaid total", "Suggestion"].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((r) => {
-                const chronic = r.avgDaysLate !== null && r.avgDaysLate > 14;
+                const chronic = r.requiresTermsReview;
                 return (
                   <tr key={r.customer} className="border-t align-top">
                     <td className="px-4 py-3 font-semibold">{r.customer}</td>

@@ -6,13 +6,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { actionsQuery, invoicesQuery, logAction, messagesQuery, settingsQuery } from "@/lib/queries";
-import { markInvoicePaid } from "@/lib/invoice-actions";
+import { InvoicePayment } from "@/components/invoice-payment";
 import { callResultUpdate, callScript, callTodayList, dataAgeDays, daysOverdue, mondayOfWeek, needsUnpaidCheck, overdueSummary } from "@/lib/rules";
 import type { CallOutcome } from "@/lib/rules";
 import { money } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/digest")({
-  head: () => ({ meta: [{ title: "Monday digest — PaidUp" }, { name: "description", content: "Your weekly follow-up routine." }] }),
+  head: () => ({ meta: [{ title: "Monday digest — PaidUp" }, { name: "description", content: "Your weekly overdue summary, call list and payment promises." }, { property: "og:title", content: "Monday digest — PaidUp" }, { property: "og:description", content: "Your weekly overdue summary, call list and payment promises." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Digest,
 });
 
@@ -43,6 +43,7 @@ function Digest(): React.JSX.Element {
   const { data: actions = [] } = useQuery(actionsQuery);
   const { data: settings } = useQuery(settingsQuery);
   const qc = useQueryClient();
+  const [paying, setPaying] = useState<string | null>(null);
   const [script, setScript] = useState<string | null>(null);
   const [logging, setLogging] = useState<string | null>(null);
   const [promised, setPromised] = useState("");
@@ -62,18 +63,13 @@ function Digest(): React.JSX.Element {
   const unconfirmed = active.filter((i) => needsUnpaidCheck(i.confirmed_unpaid_at, now));
   const disputes = invoices.filter((i) => i.status === "disputed");
   const wrongPerson = invoices.filter((i) => i.status === "wrong_contact");
-  const failed = messages.filter((m) => m.status === "failed");
+  const failed = messages.filter((m) => m.status === "failed" && invoices.some((i) => i.id === m.invoice_id && i.status !== "paid"));
   const weekEnd = new Date(monday.getTime() + WEEK);
   const promisedThisWeek = active.filter((i) => i.promised_date !== null && new Date(`${i.promised_date}T00:00:00Z`) >= monday && new Date(`${i.promised_date}T00:00:00Z`) < weekEnd);
   const top5 = invoices.filter((i) => i.status !== "paid" && daysOverdue(i.due_date, now) > 0).toSorted((a, b) => b.amount - a.amount).slice(0, 5);
 
   const logCall = useMutation({
     mutationFn: async ({ id, outcome }: { id: string; outcome: CallOutcome }) => {
-      const target = invoices.find((i) => i.id === id);
-      if (outcome === "paid" && target !== undefined) {
-        await markInvoicePaid(target, "after your call");
-        return;
-      }
       const update = callResultUpdate(outcome, outcome === "promised" ? promised : null, new Date());
       if (update === null) {
         throw new Error("Pick the date they promised.");
@@ -127,6 +123,7 @@ function Digest(): React.JSX.Element {
 
   return (
     <div className="space-y-6">
+      <InvoicePayment invoice={invoices.find((i) => i.id === paying) ?? null} onClose={() => { setPaying(null); }} />
       <div>
         <h1 className="font-display text-4xl font-bold">Your week of {monday.toLocaleDateString()}</h1>
         <p className="text-muted-foreground">Last CSV upload: {lastUpload === null ? "never" : new Date(lastUpload).toLocaleDateString()}</p>
@@ -168,7 +165,7 @@ function Digest(): React.JSX.Element {
                   <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3">
                     <Input type="date" aria-label="Promised date" value={promised} onChange={(e) => { setPromised(e.target.value); }} className="w-40" />
                     {OUTCOMES.map((o) => (
-                      <Button key={o.value} size="sm" disabled={logCall.isPending} onClick={() => { logCall.mutate({ id: i.id, outcome: o.value }); }}>{o.label}</Button>
+                      <Button key={o.value} size="sm" disabled={logCall.isPending} onClick={() => { if (o.value === "paid") { setPaying(i.id); setLogging(null); } else { logCall.mutate({ id: i.id, outcome: o.value }); } }}>{o.label}</Button>
                     ))}
                   </div>
                 )}
@@ -182,7 +179,7 @@ function Digest(): React.JSX.Element {
         <div className="grid gap-3 sm:grid-cols-4">
           {[
             ["Emails sent", recent.filter((m) => m.direction === "outbound" && m.status === "sent").length],
-            ["Drafts waiting", messages.filter((m) => m.status === "pending_approval").length],
+            ["Drafts waiting", messages.filter((m) => m.status === "pending_approval" && invoices.some((i) => i.id === m.invoice_id && i.status !== "paid")).length],
             ["Replies sorted", recent.filter((m) => m.direction === "inbound").length],
             ["Invoices paid", invoices.filter((i) => i.paid_at !== null && new Date(i.paid_at) >= weekAgo).length],
           ].map(([label, v]) => (

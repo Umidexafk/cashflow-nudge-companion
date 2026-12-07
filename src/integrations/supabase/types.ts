@@ -155,6 +155,7 @@ export type Database = {
           paid_at: string | null
           paid_by: string | null
           paid_by_label: string | null
+          paid_previous_received: number | null
           pdf_url: string | null
           po_number: string | null
           promised_date: string | null
@@ -185,6 +186,7 @@ export type Database = {
           paid_at?: string | null
           paid_by?: string | null
           paid_by_label?: string | null
+          paid_previous_received?: number | null
           pdf_url?: string | null
           po_number?: string | null
           promised_date?: string | null
@@ -214,6 +216,7 @@ export type Database = {
           paid_at?: string | null
           paid_by?: string | null
           paid_by_label?: string | null
+          paid_previous_received?: number | null
           pdf_url?: string | null
           po_number?: string | null
           promised_date?: string | null
@@ -227,6 +230,7 @@ export type Database = {
       messages: {
         Row: {
           body: string
+          cancelled_from_status: string | null
           channel: string
           classification: string | null
           created_at: string
@@ -241,6 +245,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           body: string
+          cancelled_from_status?: string | null
           channel?: string
           classification?: string | null
           created_at?: string
@@ -254,6 +259,7 @@ export type Database = {
         }
         Update: {
           body?: string
+          cancelled_from_status?: string | null
           channel?: string
           classification?: string | null
           created_at?: string
@@ -280,7 +286,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      invoice_payment: {
+        Args: {
+          p_confirmed?: boolean
+          p_invoice_id: string
+          p_mode: string
+          p_received?: number
+        }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never

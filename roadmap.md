@@ -13,3 +13,10 @@
 - [ ] Paddle payment links + subscription billing (needs user confirmation to enable)
 - [ ] WhatsApp / SMS channel (deferred by user; not in current scope)
 - [ ] Write-back to accounting software (QuickBooks/Xero integration)
+
+## Current changes
+- [ ] Fresh color/font theme and signed-in public links
+- [ ] Separate late-payer report with paid history and balances
+- [ ] Atomic payment cancellation, audit, partial payment, Undo, Reopen
+- [ ] Paid invoice exclusions across active screens and safe re-upload
+- [ ] Tests, signed-in verification, and commit

@@ -1,9 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,11 +23,9 @@ export const Route = createFileRoute("/auth")({
 });
 
 
-async function oauth (provider: "google" | "lovable"): Promise<void> {
-  const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin + "/auth" });
-  if (result.error) {
-    toast.error("Sign-in failed. Please try again.");
-  }
+async function oauth(): Promise<void> {
+  const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/auth` } });
+  if (error !== null) { toast.error("Google sign-in is unavailable. Use email and password."); }
 }
 
 function AuthPage(): React.JSX.Element {
@@ -97,21 +93,18 @@ function AuthPage(): React.JSX.Element {
         </form>
         {mode !== "forgot" && (
           <div className="mt-4 space-y-2">
-            <Button type="button" variant="outline" className="w-full border-[#747775] bg-[#FFFFFF] text-[#1F1F1F]" onClick={() => { void oauth("google"); }}>
+            <Button type="button" variant="outline" className="w-full" onClick={() => { void oauth(); }}>
               <GoogleG />
               Continue with Google
             </Button>
-            <Button type="button" variant="outline" className="w-full" onClick={() => { void oauth("lovable"); }}>
-              <LovableMark />
-              Continue with Lovable
-            </Button>
+
           </div>
         )}
         <div className="mt-6 flex justify-between text-sm text-muted-foreground">
-          <button type="button" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); }} className="hover:text-foreground">
+          <Button variant="link" size="sm" type="button" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); }} className="hover:text-foreground">
             {mode === "signup" ? "Have an account? Sign in" : "New here? Sign up"}
-          </button>
-          {mode === "signin" && <button type="button" onClick={() => { setMode("forgot"); }} className="hover:text-foreground">Forgot password?</button>}
+          </Button>
+          {mode === "signin" && <Button variant="link" size="sm" type="button" onClick={() => { setMode("forgot"); }} className="hover:text-foreground">Forgot password?</Button>}
         </div>
       </div>
     </div>

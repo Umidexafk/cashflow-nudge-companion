@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/pricing")({
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/pricing")({
 });
 
 function Pricing(): React.JSX.Element {
+  const { session } = useAuth();
   const plans = [
     { name: "Monthly", price: "$149/mo", text: "Unlimited invoices and reminders. Best when you have steady volume." },
     { name: "Success fee", price: "3% of recovered", text: "Pay only when the agent brings in cash. No monthly fee." },
@@ -31,7 +33,7 @@ function Pricing(): React.JSX.Element {
               <h2 className="text-lg font-semibold">{p.name}</h2>
               <p className="mt-2 font-display text-4xl font-bold text-primary">{p.price}</p>
               <p className="mt-4 text-muted-foreground">{p.text}</p>
-              <Button asChild className="mt-6 w-full"><Link to="/auth">Get started</Link></Button>
+              <Button asChild className="mt-6 w-full"><Link to={session === null ? "/auth" : "/dashboard"}>{session === null ? "Get started" : "Dashboard"}</Link></Button>
             </div>
           ))}
         </div>

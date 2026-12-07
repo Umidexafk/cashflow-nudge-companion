@@ -62,3 +62,6 @@ them unused.
 - Digest figures come from pure helpers in `src/lib/rules.ts` (overdueSummary, callTodayList, callResultUpdate), never AI; why: numbers must be exact and testable.
 - Weekly digest emails are de-duplicated by `digest_runs` unique (user_id, week); why: never send twice.
 - Re-uploads are matched by invoice number via `planReupload`; missing invoices become `possibly_paid`, never `paid`; why: avoid chasing or wrongly closing invoices.
+
+- Invoice payments use the owner-scoped `invoice_payment` RPC and payment triggers; why: cancellation, balance changes and auditing must be atomic across all payment paths.
+- Full and partial payment controls share `InvoicePayment`; why: invoice and call-result flows need identical confirmation and Undo behavior.

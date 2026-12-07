@@ -136,12 +136,15 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
       }
       const accepted = plan.changed.filter((c) => accept.has(c.id));
       await Promise.all(accepted.map(async (c) => {
-        await supabase.from("invoices").update({ amount: c.incoming.amount, due_date: c.incoming.due_date }).eq("id", c.id);
+        const current = existing.find((i) => i.id === c.id);
+        const received = current?.amount_received ?? 0;
+        const { error } = await supabase.from("invoices").update({ amount: Math.max(0, c.incoming.amount - received), original_amount: c.incoming.amount, due_date: c.incoming.due_date }).eq("id", c.id).neq("status", "paid");
+        if (error !== null) { throw new Error("Could not update invoice"); }
         const parts = [c.amountFrom === null ? null : `amount ${c.amountFrom} → ${c.incoming.amount}`, c.dueFrom === null ? null : `due ${c.dueFrom} → ${c.incoming.due_date}`].filter((p) => p !== null);
         await logAction("updated_from_upload", `${c.invoice_number}: ${parts.join(", ")} (approved by you)`, c.id);
       }));
       if (plan.missing.length > 0) {
-        await supabase.from("invoices").update({ status: "possibly_paid" }).in("id", plan.missing.map((m) => m.id));
+        await supabase.from("invoices").update({ status: "possibly_paid" }).in("id", plan.missing.map((m) => m.id)).neq("status", "paid");
         await Promise.all(plan.missing.map((m) => logAction("possibly_paid", `${m.invoice_number} missing from ${source}: marked "possibly paid, please confirm" and reminders paused`, m.id)));
       }
       await logAction("imported_invoices", `Imported ${source}: ${plan.added.length} new, ${accepted.length} updated, ${plan.missing.length} possibly paid, ${plan.unchanged} unchanged`);

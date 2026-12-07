@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPayment, markPaidWarning, reopenStatus, approvalBlocker, parseCellDate, recordsFromGrid, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
+import { paidWithin14Days, isActiveInvoice, applyPayment, markPaidWarning, reopenStatus, approvalBlocker, parseCellDate, recordsFromGrid, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
 import type { AgentRules, CsvInvoice, InvoiceForRules } from "@/lib/rules";
 
 const rules: AgentRules = { require_approval: false, handoff_amount: 5000 };
@@ -216,16 +216,16 @@ describe("reading messy spreadsheets", () => {
 });
 
 describe("marking paid", () => {
-  const today = new Date("2026-12-07T10:00:00Z");
-  const row = (n: string, amount: number): CsvInvoice => ({ invoice_number: n, customer_name: "A", contact_name: null, contact_email: null, contact_phone: null, ap_email: null, po_number: null, amount, currency: "USD", due_date: "2026-12-01", issued_date: null, paid_at: null, status: "open" });
+  const paymentToday = new Date("2026-12-07T10:00:00Z");
+
   it("a re-upload never reopens or changes a paid invoice", () => {
-    const plan = planReupload([{ id: "p", invoice_number: "INV-P", amount: 500, due_date: "2026-11-01", status: "paid" }], [row("INV-P", 900)]);
+    const plan = planReupload([{ id: "p", invoice_number: "INV-P", amount: 500, due_date: "2026-11-01", status: "paid" }], [row("INV-P", 900, "2026-12-01")]);
     expect(plan.changed).toHaveLength(0);
     expect(plan.missing).toHaveLength(0);
     expect(plan.added).toHaveLength(0);
   });
   it("compares a partly paid invoice against its original amount", () => {
-    const plan = planReupload([{ id: "x", invoice_number: "INV-X", amount: 300, original_amount: 1000, due_date: "2026-12-01", status: "open" }], [row("INV-X", 1000)]);
+    const plan = planReupload([{ id: "x", invoice_number: "INV-X", amount: 300, original_amount: 1000, due_date: "2026-12-01", status: "open" }], [row("INV-X", 1000, "2026-12-01")]);
     expect(plan.changed).toHaveLength(0);
   });
   it("asks for confirmation when a promise or unanswered reply exists", () => {
@@ -239,9 +239,32 @@ describe("marking paid", () => {
     expect(applyPayment(1000, 0)).toBeNull();
   });
   it("reopen restores the right status", () => {
-    expect(reopenStatus("disputed", null, today)).toBe("disputed");
-    expect(reopenStatus("promised", "2026-12-20", today)).toBe("promised");
-    expect(reopenStatus("promised", "2026-12-01", today)).toBe("open");
-    expect(reopenStatus(null, null, today)).toBe("open");
+    expect(reopenStatus("disputed", null, paymentToday)).toBe("disputed");
+    expect(reopenStatus("promised", "2026-12-20", paymentToday)).toBe("promised");
+    expect(reopenStatus("promised", "2026-12-01", paymentToday)).toBe("open");
+    expect(reopenStatus(null, null, paymentToday)).toBe("open");
+  });
+});
+
+describe("paid history stays accurate", () => {
+  it("paid invoices are excluded from every active view without losing history", () => {
+    expect(isActiveInvoice("paid")).toBe(false);
+    expect(isActiveInvoice("promised")).toBe(true);
+    const invoice = { id: "p", status: "paid", amount: 900, due_date: "2026-10-01", paid_at: "2026-11-10", created_at: "2026-09-01", promised_date: "2026-10-10" };
+    expect(overdueSummary([invoice], new Date("2026-12-01")).total).toBe(0);
+    expect(callTodayList([invoice], new Date("2026-12-01"))).toHaveLength(0);
+  });
+  it("suggestions start above 14 average days late, using paid history only", () => {
+    const history = [{ customer_name: "A", status: "paid", due_date: "2026-11-01", paid_at: "2026-11-15", amount: 1000 }, { customer_name: "A", status: "open", due_date: "2026-01-01", paid_at: null, amount: 300 }];
+    expect(latePayers(history, today)[0]).toMatchObject({ avgDaysLate: 14, requiresTermsReview: false, unpaidTotal: 300, invoices: 2 });
+    expect(latePayers([{ ...history[0], customer_name: "A", status: "paid", due_date: "2026-11-01", paid_at: "2026-11-16" }], today)[0]).toMatchObject({ avgDaysLate: 15, requiresTermsReview: true });
+  });
+  it("counts an invoice once when paid within 14 days of a sent reminder, not a draft", () => {
+    const paid = [{ id: "p", status: "paid", paid_at: "2026-12-15T00:00:00Z" }];
+    const sent = { invoice_id: "p", direction: "outbound", status: "sent", created_at: "2026-11-01T00:00:00Z", sent_at: "2026-12-01T00:00:00Z" };
+    expect(paidWithin14Days(paid, [sent, sent])).toBe(1);
+    expect(paidWithin14Days(paid, [{ ...sent, sent_at: "2026-11-30T00:00:00Z" }])).toBe(0);
+    expect(paidWithin14Days(paid, [{ ...sent, status: "cancelled - paid" }])).toBe(0);
+    expect(paidWithin14Days([{ ...paid[0], id: "p", status: "open", paid_at: null }], [sent])).toBe(0);
   });
 });

@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, CalendarClock, Check, CheckCircle2, FileUp, MailCheck, MessageSquareReply, Phone, ShieldCheck } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -31,13 +32,14 @@ const schedule = [
 ];
 
 function Home(): React.JSX.Element {
+  const { session, loading } = useAuth();
   return (
     <div className="min-h-screen bg-background">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <span className="font-display text-2xl font-bold text-primary">PaidUp</span>
         <nav className="flex items-center gap-3">
           <Link to="/pricing" className="text-sm font-medium text-muted-foreground hover:text-foreground">Pricing</Link>
-          <Button asChild variant="outline" size="sm"><Link to="/auth">Sign in</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link to={session === null ? "/auth" : "/dashboard"}>{loading ? "…" : session === null ? "Sign in" : "Dashboard"}</Link></Button>
         </nav>
       </header>
 
@@ -51,7 +53,7 @@ function Home(): React.JSX.Element {
             No more remembering who to nudge, rewriting the same email or worrying you chased someone who already paid. Just a calm follow-up rhythm you control.
           </p>
           <div style={{ animationDelay: "240ms" }} className="animate-fade-up mt-8 flex flex-wrap gap-3">
-            <Button asChild size="lg"><Link to="/auth">Start with a CSV <ArrowRight /></Link></Button>
+            <Button asChild size="lg"><Link to={session === null ? "/auth" : "/invoices"}>{session === null ? "Start with a CSV" : "Your invoices"} <ArrowRight /></Link></Button>
             <Button asChild size="lg" variant="outline"><Link to="/pricing">See pricing</Link></Button>
           </div>
           <p className="mt-4 text-sm text-muted-foreground">You approve every note. You send from your own email.</p>
@@ -143,7 +145,7 @@ function Home(): React.JSX.Element {
           <Phone className="mx-auto size-8 text-primary" />
           <h2 className="mt-4 font-display text-3xl font-bold">Take the awkward follow-up off today’s list.</h2>
           <p className="mt-3 text-muted-foreground">Start with your next CSV export. Your first reminder can be ready in minutes.</p>
-          <Button asChild size="lg" className="mt-6"><Link to="/auth">Upload your invoices <ArrowRight /></Link></Button>
+          <Button asChild size="lg" className="mt-6"><Link to={session === null ? "/auth" : "/invoices"}>Upload your invoices <ArrowRight /></Link></Button>
         </div>
       </section>
       <footer className="border-t py-8 text-center text-sm text-muted-foreground">© PaidUp</footer>

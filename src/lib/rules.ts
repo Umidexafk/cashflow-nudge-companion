@@ -175,6 +175,7 @@ export interface LatePayer {
   avgDaysToPay: number | null;
   openOverdue: number;
   unpaidTotal: number;
+  requiresTermsReview: boolean;
   suggestion: string;
 }
 
@@ -218,10 +219,10 @@ export function latePayers(invoices: Array<PayerInvoice>, today: Date): Array<La
       const days = daysOverdue(i.issued_date, new Date(i.paid_at ?? ""));
       return Number.isFinite(days) && days >= 0 ? [days] : [];
     });
-    const avg = late.length === 0 ? null : Math.round(late.reduce((s, d) => s + d, 0) / late.length);
+    const avg = late.length === 0 ? null : Math.round(late.reduce((s, d) => s + d, 0) / late.length * 10) / 10;
     const avgDaysToPay = durations.length === 0 ? null : Math.round(durations.reduce((s, d) => s + d, 0) / durations.length);
     const openOverdue = list.filter((i) => i.status !== "paid" && daysOverdue(i.due_date, today) > 0).length;
-    out.push({ customer, invoices: list.length, paidInvoices: paid.length, latePayments: late.filter((d) => d > 0).length, avgDaysLate: avg, avgDaysToPay, openOverdue, unpaidTotal: list.filter((i) => i.status !== "paid").reduce((s, i) => s + (i.amount ?? 0), 0), suggestion: avg === null ? "Payment history needed" : termsSuggestion(avg) });
+    out.push({ customer, invoices: list.length, paidInvoices: paid.length, latePayments: late.filter((d) => d > 0).length, avgDaysLate: avg, avgDaysToPay, openOverdue, requiresTermsReview: avg !== null && avg > 14, unpaidTotal: list.filter((i) => i.status !== "paid").reduce((s, i) => s + (i.amount ?? 0), 0), suggestion: avg === null ? "Payment history needed" : termsSuggestion(avg) });
   }
   return out.toSorted((a, b) => (b.avgDaysLate ?? -1) - (a.avgDaysLate ?? -1));
 }
@@ -551,6 +552,7 @@ export interface ExistingInvoice {
   due_date: string;
   status: string;
   original_amount?: number | null;
+  amount_received?: number;
 }
 
 export interface InvoiceChange {
@@ -609,13 +611,17 @@ export function planReupload(existing: Array<ExistingInvoice>, incoming: Array<C
   return plan;
 }
 
-/** Statuses that keep an invoice in active views (dashboard, digest, default invoice list). */
+/**
+ * Whether an invoice belongs in active views.
+ * @param status - invoice status
+ * @returns true for unpaid invoices
+ */
 export function isActiveInvoice(status: string): boolean {
   return status !== "paid";
 }
 
 /** Messages still waiting to go out; these are cancelled when the invoice is paid. */
-export const QUEUED_MESSAGE_STATUSES = ["pending_approval", "approved", "scheduled", "queued"] as const;
+export const QUEUED_MESSAGE_STATUSES = ["pending_approval", "approved", "scheduled", "queued", "draft"] as const;
 
 /**
  * Why the owner must confirm before marking paid, or null when no confirmation is needed.
@@ -624,7 +630,7 @@ export const QUEUED_MESSAGE_STATUSES = ["pending_approval", "approved", "schedul
  * @returns the reason
  */
 export function markPaidWarning(inv: { promised_date: string | null; status: string }, unansweredReply: boolean): string | null {
-  if (inv.promised_date !== null && inv.status === "promised") {
+  if (inv.promised_date !== null) {
     return `The client promised to pay by ${inv.promised_date}.`;
   }
   if (unansweredReply) {
@@ -663,4 +669,18 @@ export function applyPayment(balance: number, received: number): { balance: numb
   }
   const left = Math.round((balance - received) * 100) / 100;
   return left <= 0 ? { balance: 0, fullyPaid: true } : { balance: left, fullyPaid: false };
+}
+
+/**
+ * Count paid invoices settled within 14 days of an actual sent reminder.
+ * @param invoices - preserved invoice history
+ * @param messages - preserved message history
+ * @returns number of invoices, counted once each
+ */
+export function paidWithin14Days(invoices: Array<{ id: string; status: string; paid_at: string | null }>, messages: Array<{ invoice_id: string; direction: string; status: string; created_at: string; sent_at?: string | null }>): number {
+  return invoices.filter((i) => i.status === "paid" && i.paid_at !== null && messages.some((m) => {
+    if (m.invoice_id !== i.id || m.direction !== "outbound" || m.status !== "sent" || i.paid_at === null) { return false; }
+    const gap = new Date(i.paid_at).getTime() - new Date(m.sent_at ?? m.created_at).getTime();
+    return gap >= 0 && gap <= 14 * 86_400_000;
+  })).length;
 }

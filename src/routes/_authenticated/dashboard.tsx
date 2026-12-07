@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { runAgent } from "@/lib/agent.functions";
 import { invoicesQuery, messagesQuery, settingsQuery } from "@/lib/queries";
-import { callDue, callScript, daysOverdue, needsUnpaidCheck } from "@/lib/rules";
+import { paidWithin14Days, callDue, callScript, daysOverdue, needsUnpaidCheck } from "@/lib/rules";
 import { money } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -36,7 +36,8 @@ function Dashboard(): React.JSX.Element {
   const stats = [
     { label: "Overdue total", value: money(overdue.reduce((s, i) => s + i.amount, 0)), sub: `${overdue.length} invoices` },
     { label: "Cash recovered", value: money(invoices.reduce((s, i) => s + (i.status === "paid" && i.amount_received === 0 ? i.amount : i.amount_received), 0)), sub: "paid in full or in part" },
-    { label: "Reminders sent", value: String(messages.filter((m) => m.direction === "outbound" && m.status === "sent").length), sub: `${messages.filter((m) => m.status === "pending_approval").length} awaiting approval` },
+    { label: "Reminders sent", value: String(messages.filter((m) => m.direction === "outbound" && m.status === "sent").length), sub: `${messages.filter((m) => m.status === "pending_approval" && m.invoices !== null && m.invoices.status !== "paid").length} awaiting approval` },
+    { label: "Paid after reminder", value: String(paidWithin14Days(invoices, messages)), sub: "paid within 14 days of a reminder" },
     { label: "Replies", value: String(messages.filter((m) => m.direction === "inbound").length), sub: "sorted by the agent" },
     { label: "Disputes", value: String(invoices.filter((i) => i.status === "disputed").length), sub: "need a human" },
   ];
@@ -59,7 +60,7 @@ function Dashboard(): React.JSX.Element {
           <Button asChild className="mt-4"><Link to="/invoices">Upload invoices</Link></Button>
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {stats.map((s, i) => (
           <div key={s.label} style={{ animationDelay: `${i * 60}ms` }} className={`animate-fade-up lift rounded-xl border p-5 ${i === 1 ? "bg-primary text-primary-foreground" : "bg-card"}`}>
             <p className="text-sm opacity-80">{s.label}</p>

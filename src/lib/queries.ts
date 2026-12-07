@@ -15,7 +15,7 @@ export const invoicesQuery = queryOptions({
 export const messagesQuery = queryOptions({
   queryKey: ["messages"],
   queryFn: async () => {
-    const { data, error } = await supabase.from("messages").select("*, invoices(invoice_number, customer_name, contact_email, ap_email, po_number, amount, currency)").order("created_at", { ascending: false });
+    const { data, error } = await supabase.from("messages").select("*, invoices(invoice_number, customer_name, contact_email, ap_email, po_number, amount, currency, status)").order("created_at", { ascending: false });
     if (error !== null) {
       throw new Error(error.message);
     }
