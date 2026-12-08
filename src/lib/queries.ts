@@ -46,5 +46,6 @@ export const settingsQuery = queryOptions({
 });
 
 export async function logAction(action: string, details: string, invoiceId: string | null = null): Promise<void> {
-  await supabase.from("agent_actions").insert({ action, details, invoice_id: invoiceId, actor: "you" });
+  const { error } = await supabase.from("agent_actions").insert({ action, details, invoice_id: invoiceId, actor: "you" });
+  if (error !== null) { throw new Error(error.message); }
 }

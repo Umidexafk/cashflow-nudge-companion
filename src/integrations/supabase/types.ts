@@ -289,6 +289,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      invoice_control: {
+        Args: { p_action: string; p_invoice_id: string }
+        Returns: undefined
+      }
       invoice_payment: {
         Args: {
           p_confirmed?: boolean
@@ -297,6 +301,15 @@ export type Database = {
           p_received?: number
         }
         Returns: number
+      }
+      review_message: {
+        Args: {
+          p_action: string
+          p_body: string
+          p_confirmed?: boolean
+          p_message_id: string
+        }
+        Returns: undefined
       }
     }
     Enums: {

@@ -3,7 +3,10 @@ export function money(value: number, currency = "USD"): string {
 }
 
 export const STATUS_LABEL = {
-  open: "Open",
+  open: "Active",
+  paused: "Paused",
+  stopped: "Stopped",
+  scheduled: "Scheduled",
   paid: "Paid",
   disputed: "Dispute",
   promised: "Promised",

@@ -2,6 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { safeReturnPath } from "@/lib/auth-path";
+import { actionError } from "@/lib/action-feedback";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,12 +21,13 @@ export const Route = createFileRoute("/auth")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>) => ({ redirect: safeReturnPath(typeof search["redirect"] === "string" ? search["redirect"] : "") }),
   component: AuthPage,
 });
 
 
-async function oauth(): Promise<void> {
-  const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/auth` } });
+async function oauth(destination: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/auth?redirect=${encodeURIComponent(destination)}` } });
   if (error !== null) { toast.error("Google sign-in is unavailable. Use email and password."); }
 }
 
@@ -35,16 +38,19 @@ function AuthPage(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const { session } = useAuth();
   const navigate = useNavigate();
+  const { redirect: destination } = Route.useSearch();
 
   useEffect(() => {
     if (session !== null) {
-      void navigate({ to: "/dashboard" });
+      void navigate({ to: destination, replace: true });
     }
-  }, [session, navigate]);
+  }, [session, navigate, destination]);
 
   const submit = async (e: React.SyntheticEvent): Promise<void> => {
     e.preventDefault();
+    if (busy) { return; }
     setBusy(true);
+    try {
     if (mode === "signin") {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error !== null) {
@@ -65,7 +71,7 @@ function AuthPage(): React.JSX.Element {
         toast.error(error.message);
       }
     }
-    setBusy(false);
+    } catch (error) { actionError(error instanceof Error ? error : new Error("Sign-in failed"), () => { void submit(e); }); } finally { setBusy(false); }
   };
 
 
@@ -88,19 +94,19 @@ function AuthPage(): React.JSX.Element {
             </div>
           )}
           <Button type="submit" className="w-full" disabled={busy}>
-            {mode === "signin" ? "Sign in" : mode === "signup" ? "Sign up" : "Send reset link"}
+            {busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Sign up" : "Send reset link"}
           </Button>
         </form>
         {mode !== "forgot" && (
           <div className="mt-4 space-y-2">
-            <Button type="button" variant="outline" className="w-full" onClick={() => { void oauth(); }}>
+            <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => { setBusy(true); void oauth(destination).finally(() => { setBusy(false); }); }}>
               <GoogleG />
               Continue with Google
             </Button>
 
           </div>
         )}
-        <div className="mt-6 flex justify-between text-sm text-muted-foreground">
+        <div className="mt-6 flex flex-wrap justify-between text-sm text-muted-foreground">
           <Button variant="link" size="sm" type="button" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); }} className="hover:text-foreground">
             {mode === "signup" ? "Have an account? Sign in" : "New here? Sign up"}
           </Button>
