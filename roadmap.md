@@ -21,3 +21,13 @@
 - [x] Paid invoice exclusions across active screens and safe re-upload
 - [x] Rule tests, lint, and desktop/mobile public-page verification
 - [ ] Signed-in payment verification (blocked: user-managed Supabase cannot provide a test session)
+
+## Design and control audit
+- [ ] Shared theme, app shell, account menu and mobile navigation
+- [ ] Dashboard needs-you list, four KPIs and onboarding
+- [ ] Invoice filters, mobile cards and detail drawer
+- [ ] Four-step import wizard and problem preview
+- [ ] Editable approvals, activity filters and sticky settings save
+- [ ] Audit shared state, safety, auth and action feedback
+- [ ] Public FAQ and reply demo checks
+- [ ] Tests, lint, browser checks and QA table
