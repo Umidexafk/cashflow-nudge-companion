@@ -1,113 +1,39 @@
-import { createFileRoute } from "@tanstack/react-router";
+import type { Database } from "@/integrations/supabase/types";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Check, X, Copy, Inbox, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { messagesQuery, logAction } from "@/lib/queries";
+import { Textarea } from "@/components/ui/textarea";
+import { StatusChip } from "@/components/status-chip";
+import { messagesQuery } from "@/lib/queries";
 import { recipientFor } from "@/lib/rules";
+import { money } from "@/lib/format";
+import { reviewMessage } from "@/lib/invoice-controls";
+import { actionError } from "@/lib/action-feedback";
 
 export const Route = createFileRoute("/_authenticated/approvals")({
-  head: () => ({ meta: [{ title: "Approvals — PaidUp" }, { name: "description", content: "Confirm invoices are unpaid and approve reminders before you send them." }, { property: "og:title", content: "Approvals — PaidUp" }, { property: "og:description", content: "Confirm unpaid invoices and approve reminders." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
-  component: Approvals,
+  head: () => ({ meta: [{ title: "Approvals — PaidUp" }, { name: "description", content: "Review and edit reminder notes after checking invoices are still unpaid." }, { property: "og:title", content: "Approvals — PaidUp" }, { property: "og:description", content: "Review and edit reminder notes after checking invoices are still unpaid." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }), component: Approvals,
 });
+
+type Message = Database["public"]["Tables"]["messages"]["Row"] & { invoices: Pick<Database["public"]["Tables"]["invoices"]["Row"], "invoice_number" | "customer_name" | "contact_email" | "ap_email" | "po_number" | "amount" | "currency" | "status"> | null };
+
+function DraftCard({ message }: { message: Message }): React.JSX.Element {
+  const [body, setBody] = useState(message.body);
+  const [confirmed, setConfirmed] = useState(false);
+  const qc = useQueryClient();
+  const invoice = message.invoices;
+  const act = useMutation({ mutationFn: (action: "approved" | "rejected" | "sent") => reviewMessage(message.id, action, body, confirmed), onSuccess: async (_r, action) => { setConfirmed(false); await qc.invalidateQueries(); toast.success(action === "sent" ? "Recorded as sent by you" : `Note ${action}`); }, onError: (e, v) => { actionError(e, () => { act.mutate(v); }); } });
+  const copy = useMutation({ mutationFn: () => navigator.clipboard.writeText(`${message.subject ?? ""}\n\n${body}`), onSuccess: () => { toast.success("Copied — send from your own email"); }, onError: (e) => { actionError(e, () => { copy.mutate(); }); } });
+  const pending = message.status === "pending_approval";
+  return <article className="rounded-xl border bg-card p-5 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-display text-lg font-bold">{invoice?.customer_name}</h3><p className="mt-1 text-sm text-muted-foreground">{invoice?.invoice_number} · {money(invoice?.amount ?? 0, invoice?.currency ?? "USD")}{invoice?.po_number === null ? "" : ` · PO ${invoice?.po_number ?? ""}`}</p></div><StatusChip status={invoice?.status ?? "open"} /></div><p className="mt-3 break-words text-xs text-muted-foreground">To {invoice === null ? "No email on file" : recipientFor(invoice) ?? "No email on file"}</p>{message.risk_reason !== null && <p className="mt-3 rounded-lg bg-warning-surface px-3 py-2 text-xs text-warning">{message.risk_reason}</p>}<p className="mt-4 text-sm font-semibold">{message.subject}</p><Textarea aria-label={`Message for ${invoice?.invoice_number ?? "invoice"}`} className="mt-2 min-h-36 bg-background" value={body} onChange={(e) => { setBody(e.target.value); }} disabled={act.isPending} /><label className="mt-4 flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); }} disabled={act.isPending} /><span>I checked my records — this invoice is still unpaid.</span></label><div className="mt-5 flex flex-wrap gap-2">{pending ? <><Button disabled={!confirmed || act.isPending || body.trim() === ""} onClick={() => { act.mutate("approved"); }}><Check />{act.isPending ? "Updating…" : "Approve"}</Button><Button variant="outline" disabled={act.isPending} onClick={() => { act.mutate("rejected"); }}><X />Reject</Button></> : <><Button variant="outline" disabled={!confirmed || copy.isPending} onClick={() => { copy.mutate(); }}><Copy />{copy.isPending ? "Copying…" : "Copy for my email"}</Button><Button disabled={!confirmed || act.isPending || body.trim() === ""} onClick={() => { act.mutate("sent"); }}><Check />{act.isPending ? "Updating…" : "I sent this email"}</Button></>}</div></article>;
+}
 
 function Approvals(): React.JSX.Element {
   const { data: messages = [] } = useQuery(messagesQuery);
-  const qc = useQueryClient();
-  const [confirmed, setConfirmed] = useState<Set<string>>(new Set());
-  const pending = messages.filter((m) => m.status === "pending_approval" && m.invoices !== null && m.invoices.status !== "paid");
-  const ready = messages.filter((m) => m.status === "approved" && m.invoices !== null && m.invoices.status !== "paid");
-
-  const toggleConfirmed = (id: string, checked: boolean): void => {
-    setConfirmed((current) => {
-      const next = new Set(current);
-      if (checked) {
-        next.add(id);
-      } else {
-        next.delete(id);
-      }
-      return next;
-    });
-  };
-
-  const act = useMutation({
-    mutationFn: async (v: { id: string; invoiceId: string; status: "approved" | "rejected" | "sent" }) => {
-      const { data: invoice } = await supabase.from("invoices").select("status").eq("id", v.invoiceId).single();
-      if (invoice === null || invoice.status === "paid") { throw new Error("This invoice is paid; no reminder can be sent."); }
-      if (v.status !== "rejected") {
-        const { error } = await supabase.from("invoices").update({ confirmed_unpaid_at: new Date().toISOString() }).eq("id", v.invoiceId);
-        if (error !== null) {
-          throw new Error(error.message);
-        }
-      }
-      const { error } = await supabase.from("messages").update({ status: v.status }).eq("id", v.id);
-      if (error !== null) {
-        throw new Error(error.message);
-      }
-      if (v.status === "sent") {
-        const { data: inv } = await supabase.from("invoices").select("reminders_sent").eq("id", v.invoiceId).single();
-        await supabase.from("invoices").update({ reminders_sent: (inv?.reminders_sent ?? 0) + 1, last_reminded_at: new Date().toISOString() }).eq("id", v.invoiceId);
-      }
-      await logAction(`message_${v.status}`, `Reminder ${v.status} by you${v.status === "rejected" ? "" : " after confirming the invoice is still unpaid"}`, v.invoiceId);
-    },
-    onSuccess: async (_result, v) => {
-      toggleConfirmed(v.id, false);
-      await qc.invalidateQueries();
-    },
-    onError: () => toast.error("Couldn't update that reminder. Please try again."),
-  });
-
-  const Card = ({ m, mode }: { m: (typeof messages)[number]; mode: "pending" | "ready" }): React.JSX.Element => {
-    const invoice = m.invoices;
-    const isConfirmed = confirmed.has(m.id);
-    const recipient = invoice === null ? null : recipientFor(invoice);
-    return (
-      <div className="rounded-xl border bg-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="font-semibold">{invoice?.customer_name} · {invoice?.invoice_number}</span>
-          {m.risk_reason !== null && <span className="rounded-full bg-warning/25 px-2.5 py-0.5 text-xs font-semibold">{m.risk_reason}</span>}
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">To {recipient ?? "no email on file"}{invoice !== null && invoice.po_number !== null && invoice.po_number !== "" ? ` · PO ${invoice.po_number}` : ""}</p>
-        <p className="mt-3 font-medium">{m.subject}</p>
-        <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{m.body}</p>
-        <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border bg-muted p-3 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={isConfirmed} onChange={(e) => { toggleConfirmed(m.id, e.target.checked); }} />
-          <span><span className="font-medium">I checked my records — this invoice is still unpaid.</span><span className="mt-0.5 block text-xs text-muted-foreground">Required before you approve, copy or mark this reminder as sent.</span></span>
-        </label>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {mode === "pending" ? (
-            <>
-              <Button size="sm" disabled={!isConfirmed || act.isPending} onClick={() => { act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "approved" }); }}>Approve</Button>
-              <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => { act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "rejected" }); }}>Reject</Button>
-            </>
-          ) : (
-            <>
-              <Button size="sm" variant="outline" disabled={!isConfirmed} onClick={() => { void navigator.clipboard.writeText(`${m.subject ?? ""}\n\n${m.body}`); toast.success("Copied — paste it into your own email"); }}>Copy for my email</Button>
-              <Button size="sm" disabled={!isConfirmed || act.isPending} onClick={() => { act.mutate({ id: m.id, invoiceId: m.invoice_id, status: "sent" }); }}>Mark as sent</Button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="font-display text-4xl font-bold">Approvals</h1>
-        <p className="text-muted-foreground">Check the invoice, approve the note, then send it from your own email.</p>
-      </div>
-      <section className="space-y-3">
-        <h2 className="font-semibold">Waiting for approval ({pending.length})</h2>
-        {pending.map((m) => <Card key={m.id} m={m} mode="pending" />)}
-        {pending.length === 0 && <p className="text-sm text-muted-foreground">Nothing to approve. Run the agent from the dashboard.</p>}
-      </section>
-      <section className="space-y-3">
-        <h2 className="font-semibold">Approved, ready for your email ({ready.length})</h2>
-        <p className="text-sm text-muted-foreground">Confirm it is still unpaid again if time has passed, then copy the note into your email.</p>
-        {ready.map((m) => <Card key={m.id} m={m} mode="ready" />)}
-      </section>
-    </div>
-  );
+  const available = messages.filter((m) => m.invoices !== null && ["open", "promised"].includes(m.invoices.status));
+  const pending = available.filter((m) => m.status === "pending_approval");
+  const ready = available.filter((m) => m.status === "approved");
+  return <div className="max-w-4xl space-y-8"><div><h1 className="font-display font-bold">Approvals</h1><p className="text-muted-foreground">Check the invoice. Make the note yours. Then approve.</p></div><section className="space-y-4"><h2 className="text-xl font-bold">Waiting for approval <span className="ml-2 rounded-full bg-secondary px-2.5 py-1 text-sm text-primary">{pending.length}</span></h2>{pending.map((m) => <DraftCard key={`${m.id}-${m.status}`} message={m} />)}{pending.length === 0 && <div className="rounded-xl border bg-card p-8 text-center"><Inbox className="mx-auto size-8 text-primary" /><h3 className="mt-3 font-semibold">Nothing waiting for you</h3><p className="mt-2 text-sm text-muted-foreground">Draft the next notes from your dashboard.</p><Button asChild variant="outline" className="mt-4"><Link to="/dashboard">Go to dashboard <ArrowRight /></Link></Button></div>}</section>{ready.length > 0 && <section className="space-y-4"><h2 className="text-xl font-bold">Approved notes ({ready.length})</h2><p className="text-sm text-muted-foreground">Email delivery is not connected. Send from your own email, then record it here.</p>{ready.map((m) => <DraftCard key={`${m.id}-${m.status}`} message={m} />)}</section>}</div>;
 }

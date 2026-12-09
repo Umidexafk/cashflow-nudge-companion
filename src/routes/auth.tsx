@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import type { AppPath } from "@/lib/auth-path";
 import { safeReturnPath } from "@/lib/auth-path";
 import { actionError } from "@/lib/action-feedback";
 import { useAuth } from "@/hooks/use-auth";
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/auth")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (search: Record<string, unknown>) => ({ redirect: safeReturnPath(typeof search["redirect"] === "string" ? search["redirect"] : "") }),
+  validateSearch: (search: Record<string, unknown>): { redirect?: AppPath } => ({ redirect: safeReturnPath(typeof search["redirect"] === "string" ? search["redirect"] : "") }),
   component: AuthPage,
 });
 
@@ -38,7 +39,7 @@ function AuthPage(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const { session } = useAuth();
   const navigate = useNavigate();
-  const { redirect: destination } = Route.useSearch();
+  const { redirect: destination = "/dashboard" } = Route.useSearch();
 
   useEffect(() => {
     if (session !== null) {

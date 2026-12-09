@@ -259,7 +259,7 @@ export function approvalBlocker(status: string, confirmed: boolean, invoice: Inv
 export type ReplyCategory = "paid" | "dispute" | "need_more_time" | "wrong_person" | "other";
 
 const REPLY_STATUS = {
-  paid: "paid",
+  paid: "possibly_paid",
   dispute: "disputed",
   need_more_time: "promised",
   wrong_person: "wrong_contact",
@@ -272,6 +272,7 @@ const REPLY_STATUS = {
  * @returns the new status
  */
 export function statusForReply(category: ReplyCategory, current: string): string {
+  if (current === "paid" || current === "stopped") { return current; }
   return category === "other" ? current : REPLY_STATUS[category];
 }
 
@@ -288,7 +289,7 @@ export interface CsvInvoice {
   due_date: string;
   issued_date: string | null;
   paid_at: string | null;
-  status: "open" | "paid";
+  status: "open" | "paid" | "possibly_paid";
 }
 
 const ALIASES: Record<keyof CsvInvoice, Array<string>> = {
@@ -427,8 +428,8 @@ export function mapCsvRow(row: Record<string, string>): CsvRowResult {
     currency: (opt("currency") ?? "USD").toUpperCase(),
     due_date: due.toISOString().slice(0, 10),
     issued_date: issued === null ? null : issued.toISOString().slice(0, 10),
-    paid_at: paid === null ? null : paid.toISOString(),
-    status: paid !== null || opt("status")?.toLowerCase() === "paid" ? "paid" : "open",
+    paid_at: null,
+    status: paid !== null || opt("status")?.toLowerCase() === "paid" ? "possibly_paid" : "open",
   };
   return { ok: true, invoice };
 }
@@ -617,7 +618,7 @@ export function planReupload(existing: Array<ExistingInvoice>, incoming: Array<C
  * @returns true for unpaid invoices
  */
 export function isActiveInvoice(status: string): boolean {
-  return status !== "paid";
+  return status !== "paid" && status !== "stopped";
 }
 
 /** Messages still waiting to go out; these are cancelled when the invoice is paid. */
@@ -683,4 +684,14 @@ export function paidWithin14Days(invoices: Array<{ id: string; status: string; p
     const gap = new Date(i.paid_at).getTime() - new Date(m.sent_at ?? m.created_at).getTime();
     return gap >= 0 && gap <= 14 * 86_400_000;
   })).length;
+}
+
+/** Match recognized spreadsheet headers to invoice fields for editable import mapping. */
+export function suggestColumnMapping(header: Array<string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(ALIASES).map(([field, aliases]) => [field, header.find((h) => aliases.some((alias) => normKey(alias) === normKey(h))) ?? ""]));
+}
+
+/** Apply the owner's selected columns without changing cell data. */
+export function mappedSheetRows(records: Array<Record<string, string>>, mapping: Record<string, string>): Array<Record<string, string>> {
+  return records.map((record) => Object.fromEntries(Object.entries(mapping).filter(([, column]) => column !== "").map(([field, column]) => [field, record[column] ?? ""])));
 }

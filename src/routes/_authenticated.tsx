@@ -41,7 +41,7 @@ function AppLayout(): React.JSX.Element {
       if (error !== null) { throw new Error(error.message); }
     },
     onSuccess: async () => { toast.success("Signed out"); await navigate({ to: "/auth", replace: true }); },
-    onError: (error) => actionError(error, () => { signOut.mutate(); }),
+    onError: (error) => { actionError(error, () => { signOut.mutate(); }); },
   });
   return (
     <div className="min-h-screen bg-background md:pl-60">

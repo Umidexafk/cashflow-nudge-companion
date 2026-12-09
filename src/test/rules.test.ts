@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paidWithin14Days, isActiveInvoice, applyPayment, markPaidWarning, reopenStatus, approvalBlocker, parseCellDate, recordsFromGrid, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
+import { suggestColumnMapping, mappedSheetRows, paidWithin14Days, isActiveInvoice, applyPayment, markPaidWarning, reopenStatus, approvalBlocker, parseCellDate, recordsFromGrid, planReupload, callDue, callResultUpdate, callTodayList, overdueAt, overdueSummary, checkDateForReply, latePayers, mapCsvRow, mondayOfWeek, needsUnpaidCheck, recipientFor, reminderBlocker, riskReason, statusForReply, termsSuggestion } from "@/lib/rules";
 import type { AgentRules, CsvInvoice, InvoiceForRules } from "@/lib/rules";
 
 const rules: AgentRules = { require_approval: false, handoff_amount: 5000 };
@@ -41,7 +41,7 @@ describe("replies", () => {
   });
   it("takes paid, disputed and wrong-person invoices out of the sequence", () => {
     expect(checkDateForReply("paid", null, today)).toBeNull();
-    expect(statusForReply("paid", "open")).toBe("paid");
+    expect(statusForReply("paid", "open")).toBe("possibly_paid");
     expect(statusForReply("dispute", "open")).toBe("disputed");
     expect(statusForReply("need_more_time", "open")).toBe("promised");
     expect(statusForReply("wrong_person", "open")).toBe("wrong_contact");
@@ -102,7 +102,7 @@ describe("late payers", () => {
 
 describe("CSV", () => {
   it("imports actual issue and payment dates for completed invoices", () => {
-    expect(mapCsvRow({ Invoice: "H-1", Customer: "Acme", Amount: "100", "Due Date": "2026-11-01", invoice_date: "2026-10-01", paid_date: "2026-11-10" })).toMatchObject({ ok: true, invoice: { issued_date: "2026-10-01", paid_at: "2026-11-10T00:00:00.000Z", status: "paid" } });
+    expect(mapCsvRow({ Invoice: "H-1", Customer: "Acme", Amount: "100", "Due Date": "2026-11-01", invoice_date: "2026-10-01", paid_date: "2026-11-10" })).toMatchObject({ ok: true, invoice: { issued_date: "2026-10-01", paid_at: null, status: "possibly_paid" } });
   });
   it("reads common headers including AP email and PO", () => {
     const r = mapCsvRow({ "Invoice #": "INV-1", Customer: "Acme", Email: "x@acme.co", "AP Email": "ap@acme.co", PO: "PO-9", Balance: "$1,200.50", "Due Date": "2026-11-15" });
@@ -266,5 +266,30 @@ describe("paid history stays accurate", () => {
     expect(paidWithin14Days(paid, [{ ...sent, sent_at: "2026-11-30T00:00:00Z" }])).toBe(0);
     expect(paidWithin14Days(paid, [{ ...sent, status: "cancelled - paid" }])).toBe(0);
     expect(paidWithin14Days([{ ...paid[0], id: "p", status: "open", paid_at: null }], [sent])).toBe(0);
+  });
+});
+
+
+describe("audit safety and column mapping", () => {
+  it("a reported payment never marks an invoice paid automatically", () => {
+    expect(statusForReply("paid", "open")).toBe("possibly_paid");
+    expect(mapCsvRow({ Invoice: "P-1", Customer: "Acme", Amount: "100", Due: "2026-12-01", status: "paid" })).toMatchObject({ ok: true, invoice: { status: "possibly_paid", paid_at: null } });
+  });
+  it("replies cannot reopen stopped or paid invoices", () => {
+    expect(statusForReply("need_more_time", "stopped")).toBe("stopped");
+    expect(statusForReply("dispute", "paid")).toBe("paid");
+  });
+  it("stopped invoices are removed from active views and reminders", () => {
+    expect(isActiveInvoice("stopped")).toBe(false);
+    expect(reminderBlocker({ ...inv, status: "stopped" }, today)).toBe("status is stopped");
+  });
+  it("manual matching imports every distinct invoice row", () => {
+    const mapping = suggestColumnMapping(["Invoice No.", "Client", "Balance", "Due Date"]);
+    expect(mapping["invoice_number"]).toBe("Invoice No.");
+    const records = mappedSheetRows([{ Code: "A-1", Company: "Acme", Value: "100", Deadline: "2026-12-01" }, { Code: "A-2", Company: "Acme", Value: "200", Deadline: "2026-12-02" }], { invoice_number: "Code", customer_name: "Company", amount: "Value", due_date: "Deadline" });
+    const results = records.map((record) => mapCsvRow(record));
+    expect(results).toHaveLength(2);
+    expect(results[0]).toMatchObject({ ok: true, invoice: { invoice_number: "A-1", amount: 100 } });
+    expect(results[1]).toMatchObject({ ok: true, invoice: { invoice_number: "A-2", amount: 200 } });
   });
 });

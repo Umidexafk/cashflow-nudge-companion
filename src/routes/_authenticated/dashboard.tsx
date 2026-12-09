@@ -21,7 +21,7 @@ function Dashboard(): React.JSX.Element {
   const { data: settings } = useQuery(settingsQuery);
   const qc = useQueryClient();
   const run = useServerFn(runAgent);
-  const agent = useMutation({ mutationFn: () => run(), onSuccess: async (r) => { await qc.invalidateQueries(); toast.success(`${r.drafted} notes drafted, ${r.skipped} invoices skipped`); }, onError: (e) => actionError(e, () => { agent.mutate(); }) });
+  const agent = useMutation({ mutationFn: () => run(), onSuccess: async (r) => { await qc.invalidateQueries(); toast.success(`${r.drafted} notes drafted, ${r.skipped} invoices skipped`); }, onError: (e) => { actionError(e, () => { agent.mutate(); }); } });
   const today = new Date();
   const overdue = invoices.filter((i) => ["open", "promised"].includes(i.status) && daysOverdue(i.due_date, today) > 0).toSorted((a, b) => daysOverdue(b.due_date, today) - daysOverdue(a.due_date, today));
   const calls = callTodayList(invoices, today);

@@ -10,8 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { actionError } from "@/lib/action-feedback";
 import { logAction } from "@/lib/queries";
-import { mapCsvRow, planReupload, recordsFromGrid } from "@/lib/rules";
+import { mapCsvRow, planReupload, recordsFromGrid, suggestColumnMapping, mappedSheetRows } from "@/lib/rules";
 import type { CsvInvoice, ExistingInvoice, ReuploadPlan } from "@/lib/rules";
 import { money } from "@/lib/format";
 
@@ -31,11 +32,22 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
   const [pasteText, setPasteText] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [upload, setUpload] = useState<{ records: Array<Record<string, string>>; header: Array<string>; source: string; mapping: Record<string, string> } | null>(null);
+  const [stage, setStage] = useState(1);
+  const [problems, setProblems] = useState<Array<string>>([]);
   const [review, setReview] = useState<{ plan: ReuploadPlan; source: string; accept: Set<string> } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const handleGrid = (grid: Array<Array<string>>, source: string): void => {
     const { records, header } = recordsFromGrid(grid);
+    setUpload({ records, header, source, mapping: suggestColumnMapping(header) });
+    setStage(1); setReview(null); setProblems([]);
+  };
+
+  const previewRows = (): void => {
+    if (upload === null) { return; }
+    const { source } = upload;
+    const records = mappedSheetRows(upload.records, upload.mapping);
     const rows: Array<CsvInvoice> = [];
     const errors: Array<string> = [];
     for (const r of records) {
@@ -46,24 +58,13 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
         errors.push(m.error);
       }
     }
-    if (rows.length === 0) {
-      const cols = header.filter((h) => h !== "").join(", ");
-      toast.error(`No usable invoices found in ${source}.`, {
-        description: `Columns we saw: ${cols === "" ? "none" : cols}. We need an invoice number, customer, amount and due date.${errors.length > 0 ? ` First problem: ${errors[0] ?? ""}.` : ""}`,
-        duration: 15_000,
-      });
-      return;
-    }
-    if (errors.length > 0) {
-      toast.message(`${errors.length} rows skipped`, { description: errors.slice(0, 3).join("; "), duration: 10_000 });
-    }
     const uniqueNumbers = new Set(rows.map((r) => r.invoice_number.trim().toLowerCase()));
     if (uniqueNumbers.size < rows.length) {
-      toast.warning(`${rows.length} rows, but only ${uniqueNumbers.size} different invoice number${uniqueNumbers.size === 1 ? "" : "s"}`, {
-        description: "Rows with the same invoice number count as one invoice (for example line items). Give each invoice its own number to import them separately.",
-        duration: 15_000,
-      });
+      errors.push(`${rows.length} rows share ${uniqueNumbers.size} invoice numbers. Duplicate numbers import once; give separate invoices unique numbers.`);
     }
+    if (rows.some((r) => r.status === "possibly_paid")) { errors.push("Reported payments need your confirmation. These invoices will be marked possibly paid, not paid."); }
+    if (rows.length === 0) { errors.unshift("No usable invoices. Match invoice number, customer, amount and due date."); }
+    setProblems(errors); setStage(2);
     const plan = planReupload(existing, rows);
     setReview({ plan, source, accept: new Set(plan.changed.map((c) => c.id)) });
   };
@@ -107,32 +108,36 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
       toast.error("That invoice number already exists.");
       return;
     }
+    if (busy) { return; }
+    setBusy(true);
     void (async () => {
-      const { error } = await supabase.from("invoices").insert(m.invoice);
+      try {
+      const { data: added, error } = await supabase.from("invoices").insert(m.invoice).select("id").single();
       if (error !== null) {
-        toast.error("Couldn't add the invoice.");
-        return;
+        throw new Error(error.message);
       }
-      await logAction("added_invoice", `Added invoice ${m.invoice.invoice_number} by hand`);
+      await logAction("added_invoice", `Added invoice ${m.invoice.invoice_number} by hand`, added.id);
       toast.success("Invoice added");
       setForm(EMPTY_FORM);
       setFormOpen(false);
       onDone();
+      } catch (error) { actionError(error instanceof Error ? error : new Error("Could not add invoice"), onManual); } finally { setBusy(false); }
     })();
   };
 
   const apply = async (): Promise<void> => {
-    if (review === null) {
+    if (review === null || busy) {
       return;
     }
     const { plan, source, accept } = review;
     setBusy(true);
     try {
       if (plan.added.length > 0) {
-        const { error } = await supabase.from("invoices").insert(plan.added);
+        const { data: added, error } = await supabase.from("invoices").insert(plan.added).select("id, invoice_number");
         if (error !== null) {
-          throw new Error("add");
+          throw new Error(error.message);
         }
+        await Promise.all(added.map((i) => logAction("added_invoice", `Added ${i.invoice_number} from ${source}`, i.id)));
       }
       const accepted = plan.changed.filter((c) => accept.has(c.id));
       await Promise.all(accepted.map(async (c) => {
@@ -144,15 +149,16 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
         await logAction("updated_from_upload", `${c.invoice_number}: ${parts.join(", ")} (approved by you)`, c.id);
       }));
       if (plan.missing.length > 0) {
-        await supabase.from("invoices").update({ status: "possibly_paid" }).in("id", plan.missing.map((m) => m.id)).neq("status", "paid");
+        const { error } = await supabase.from("invoices").update({ status: "possibly_paid" }).in("id", plan.missing.map((m) => m.id)).neq("status", "paid");
+        if (error !== null) { throw new Error(error.message); }
         await Promise.all(plan.missing.map((m) => logAction("possibly_paid", `${m.invoice_number} missing from ${source}: marked "possibly paid, please confirm" and reminders paused`, m.id)));
       }
       await logAction("imported_invoices", `Imported ${source}: ${plan.added.length} new, ${accepted.length} updated, ${plan.missing.length} possibly paid, ${plan.unchanged} unchanged`);
       toast.success("Upload applied");
-      setReview(null);
+      setStage(3);
       onDone();
-    } catch {
-      toast.error("Couldn't apply the upload. Please try again.");
+    } catch (error) {
+      actionError(error instanceof Error ? error : new Error("Could not apply upload"), () => { void apply(); });
     } finally {
       setBusy(false);
     }
@@ -174,7 +180,7 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
         <input ref={fileRef} type="file" accept=".csv,text/csv,.xlsx,.xls" className="hidden" data-testid="csv-input" onChange={(e) => {
           const f = e.target.files?.[0];
           if (f !== undefined) {
-            void onFile(f);
+            void onFile(f).catch(() => { toast.error("Could not read this file. Choose a CSV or Excel workbook."); });
           }
           e.target.value = "";
         }} />
@@ -195,7 +201,7 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
         <DialogContent>
           <DialogHeader><DialogTitle>Paste from your spreadsheet</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">Select the rows in Excel or Google Sheets, including the header row, copy, and paste here.</p>
-          <Textarea rows={8} value={pasteText} onChange={(e) => { setPasteText(e.target.value); }} placeholder={"Invoice\tCustomer\tAmount\tDue date\nINV-1001\tAcme Ltd\t1200\t2026-11-01"} />
+          <Textarea aria-label="Paste spreadsheet rows" rows={8} value={pasteText} onChange={(e) => { setPasteText(e.target.value); }} placeholder={"Invoice\tCustomer\tAmount\tDue date\nINV-1001\tAcme Ltd\t1200\t2026-11-01"} />
           <Button disabled={pasteText.trim() === ""} onClick={onPaste}>Check rows</Button>
         </DialogContent>
       </Dialog>
@@ -213,14 +219,18 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
             {field("ap_email", "Accounts payable email", "email")}
             {field("po_number", "PO number")}
           </div>
-          <Button onClick={onManual}>Add invoice</Button>
+          <Button disabled={busy} onClick={onManual}>{busy ? "Adding…" : "Add invoice"}</Button>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={review !== null} onOpenChange={(o) => { if (!o && !busy) { setReview(null); } }}>
+      <Dialog open={upload !== null} onOpenChange={(o) => { if (!o && !busy) { setReview(null); setUpload(null); } }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Review this upload</DialogTitle></DialogHeader>
-          {review !== null && (
+          <DialogHeader><DialogTitle>Import invoices</DialogTitle></DialogHeader>
+          <ol className="grid grid-cols-4 gap-2 text-xs">{["Upload", "Match columns", "Preview", "Import"].map((label, index) => <li key={label} className={`border-t-2 pt-2 ${index <= stage ? "border-primary font-semibold text-primary" : "border-border text-muted-foreground"}`} aria-current={index === stage ? "step" : undefined}>{index + 1}. {label}</li>)}</ol>
+          {stage === 1 && upload !== null && <div className="space-y-4"><p className="break-words text-sm text-muted-foreground">{upload.source} · {upload.records.length} rows</p><div className="grid gap-3 sm:grid-cols-2">{["invoice_number", "customer_name", "amount", "due_date", "contact_name", "contact_email", "ap_email", "po_number", "contact_phone", "currency", "issued_date", "paid_at"].map((field) => <div key={field} className="space-y-1"><Label htmlFor={`column-${field}`} className="capitalize">{field.replaceAll("_", " ")}{["invoice_number", "customer_name", "amount", "due_date"].includes(field) ? " *" : ""}</Label><select id={`column-${field}`} className="w-full min-w-0 rounded-lg border bg-card px-2 text-sm" value={upload.mapping[field] ?? ""} onChange={(e) => { setUpload({ ...upload, mapping: { ...upload.mapping, [field]: e.target.value } }); }}><option value="">Not matched</option>{upload.header.filter((h) => h !== "").map((header, index) => <option key={`${header}-${index}`} value={header}>{header}</option>)}</select></div>)}</div><Button disabled={["invoice_number", "customer_name", "amount", "due_date"].some((field) => (upload.mapping[field] ?? "") === "")} onClick={previewRows}>Preview invoices</Button></div>}
+          {stage === 2 && problems.length > 0 && <div className="rounded-lg bg-warning-surface p-4 text-sm"><p className="font-semibold text-warning">Problems to review ({problems.length})</p><ul className="mt-2 list-disc space-y-1 pl-4">{problems.map((problem, index) => <li key={`${index}-${problem}`}>{problem}</li>)}</ul></div>}
+          {stage === 3 && review !== null && <div className="py-4 text-center"><p className="font-display text-xl font-bold">Import complete</p><p className="mt-2 text-sm text-muted-foreground">{review.plan.added.length} added. Your invoice lists have been updated.</p><Button className="mt-4" onClick={() => { setUpload(null); setReview(null); }}>View invoices</Button></div>}
+          {review !== null && stage === 2 && (
             <div className="space-y-4 text-sm">
               <p><b>{review.plan.added.length}</b> new invoices will be added. <b>{review.plan.unchanged}</b> are unchanged.</p>
               {review.plan.changed.length > 0 && (
@@ -253,7 +263,8 @@ export function InvoiceImport({ existing, onDone }: { existing: Array<ExistingIn
                   <p className="mt-1">{review.plan.missing.map((m) => m.invoice_number).join(", ")}</p>
                 </div>
               )}
-              <Button disabled={busy} onClick={() => { void apply(); }}>{busy ? "Applying…" : "Apply upload"}</Button>
+              <div className="max-h-48 overflow-auto rounded-lg border"><table className="w-full text-left text-xs"><thead className="bg-muted"><tr><th className="p-2">Invoice</th><th className="p-2">Client</th><th className="p-2">Amount</th></tr></thead><tbody>{review.plan.added.map((i) => <tr key={i.invoice_number} className="border-t"><td className="p-2">{i.invoice_number}</td><td className="p-2">{i.customer_name}</td><td className="p-2">{money(i.amount, i.currency)}</td></tr>)}</tbody></table></div>
+              <div className="flex gap-2"><Button variant="outline" disabled={busy} onClick={() => { setStage(1); }}>Back</Button><Button disabled={busy || (review.plan.added.length + review.plan.changed.length + review.plan.missing.length + review.plan.unchanged === 0)} onClick={() => { void apply(); }}>{busy ? "Importing…" : "Import invoices"}</Button></div>
             </div>
           )}
         </DialogContent>
