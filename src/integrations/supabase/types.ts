@@ -302,6 +302,16 @@ export type Database = {
         }
         Returns: number
       }
+      record_invoice_reply: {
+        Args: {
+          p_category: string
+          p_check_date?: string
+          p_invoice_id: string
+          p_summary: string
+          p_text: string
+        }
+        Returns: string
+      }
       review_message: {
         Args: {
           p_action: string

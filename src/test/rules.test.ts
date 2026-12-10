@@ -558,3 +558,10 @@ describe("audit safety and column mapping", () => {
     expect(results[1]).toMatchObject({ ok: true, invoice: { invoice_number: "A-2", amount: 200 } });
   });
 });
+
+describe("unknown reply pause", () => {
+  it("pauses an unclassified reply for seven days rather than continuing immediately", () => {
+    expect(statusForReply("other", "open")).toBe("promised");
+    expect(checkDateForReply("other", null, new Date("2026-12-07T12:00:00Z"))).toBe("2026-12-14");
+  });
+});

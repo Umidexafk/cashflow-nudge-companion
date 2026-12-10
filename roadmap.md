@@ -23,11 +23,13 @@
 - [ ] Signed-in payment verification (blocked: user-managed Supabase cannot provide a test session)
 
 ## Design and control audit
-- [ ] Shared theme, app shell, account menu and mobile navigation
-- [ ] Dashboard needs-you list, four KPIs and onboarding
-- [ ] Invoice filters, mobile cards and detail drawer
-- [ ] Four-step import wizard and problem preview
-- [ ] Editable approvals, activity filters and sticky settings save
-- [ ] Audit shared state, safety, auth and action feedback
-- [ ] Public FAQ and reply demo checks
-- [ ] Tests, lint, browser checks and QA table
+- [x] Shared theme, app shell, account menu and mobile navigation
+- [x] Dashboard needs-you list, four KPIs and onboarding
+- [x] Invoice filters, mobile cards and detail drawer
+- [x] Four-step import wizard and problem preview
+- [x] Editable approvals, activity filters and sticky settings save
+- [x] Audit shared state, safety, auth and action feedback (remaining verification and limitations documented in QA)
+- [x] Public FAQ and reply demo checks
+- [x] Tests, lint, public browser checks and QA table
+- [ ] Signed-in end-to-end QA (blocked: user-managed Supabase cannot issue a test session)
+- [ ] Transactional retry-safe import (requires database import transaction; current partial-failure limitation recorded in QA)

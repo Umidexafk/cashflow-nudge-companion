@@ -1,3 +1,4 @@
+import type { Database } from "@/integrations/supabase/types";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -10,7 +11,6 @@ import {
   recipientFor,
   reminderBlocker,
   riskReason,
-  statusForReply,
 } from "./rules";
 
 const draftSchema = z.strictObject({ subject: z.string(), body: z.string() });
@@ -105,7 +105,7 @@ export const classifyReply = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ invoiceId: z.uuid(), text: z.string().min(1).max(5000) }).parse(d))
   .handler(async ({ context, data }): Promise<{ category: string; summary: string }> => {
-    const { supabase, userId } = context;
+    const { supabase } = context;
     const { data: inv, error } = await supabase
       .from("invoices")
       .select("*")
@@ -120,40 +120,19 @@ export const classifyReply = createServerFn({ method: "POST" })
       "reply_classification",
       replySchema,
     );
-    const status = statusForReply(result.category, inv.status);
-    const { error: replyError } = await supabase.from("messages").insert({
-      user_id: userId,
-      invoice_id: inv.id,
-      direction: "inbound",
-      channel: "email",
-      body: data.text,
-      status: "received",
-      classification: result.category,
-    });
+    const checkDate = checkDateForReply(result.category, result.promised_date, new Date());
+    const args: Database["public"]["Functions"]["record_invoice_reply"]["Args"] = {
+      p_invoice_id: inv.id,
+      p_text: data.text,
+      p_category: result.category,
+      p_summary: result.summary,
+    };
+    if (checkDate !== null) {
+      args.p_check_date = checkDate;
+    }
+    const { error: replyError } = await supabase.rpc("record_invoice_reply", args);
     if (replyError !== null) {
-      throw new Error("Could not save the reply");
+      throw new Error(replyError.message);
     }
-    const note = `${new Date().toISOString().slice(0, 10)}: ${result.summary}`;
-    const { error: updateError } = await supabase
-      .from("invoices")
-      .update({
-        status,
-        promised_date: checkDateForReply(result.category, result.promised_date, new Date()),
-        paid_at: status === "paid" ? new Date().toISOString() : inv.paid_at,
-        notes: inv.notes === null ? note : `${inv.notes}\n${note}`,
-      })
-      .eq("id", inv.id)
-      .eq("status", inv.status)
-      .neq("status", "paid")
-      .neq("status", "stopped");
-    if (updateError !== null) {
-      throw new Error("Could not update invoice");
-    }
-    await supabase.from("agent_actions").insert({
-      user_id: userId,
-      invoice_id: inv.id,
-      action: "classified_reply",
-      details: `Reply on ${inv.invoice_number} sorted as "${result.category}" → status ${status}. ${checkDateForReply(result.category, result.promised_date, new Date()) === null ? "Removed from the reminder sequence." : "Reminders paused until the check date."} ${result.summary}`,
-    });
     return { category: result.category, summary: result.summary };
   });

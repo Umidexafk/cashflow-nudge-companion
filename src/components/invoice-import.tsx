@@ -263,7 +263,7 @@ export function InvoiceImport({
             "id",
             plan.missing.map((m) => m.id),
           )
-          .neq("status", "paid");
+          .in("status", ["open", "promised"]);
         if (error !== null) {
           throw new Error(error.message);
         }

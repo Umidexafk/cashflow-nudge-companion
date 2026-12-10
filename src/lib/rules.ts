@@ -322,7 +322,7 @@ export function statusForReply(category: ReplyCategory, current: string): string
   if (current === "paid" || current === "stopped") {
     return current;
   }
-  return category === "other" ? current : REPLY_STATUS[category];
+  return category === "other" ? "promised" : REPLY_STATUS[category];
 }
 
 export interface CsvInvoice {

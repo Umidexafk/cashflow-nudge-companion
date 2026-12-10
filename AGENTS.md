@@ -68,7 +68,7 @@ them unused.
 
 - Invoice payments use the owner-scoped `invoice_payment` RPC and payment triggers; why: cancellation, balance changes and auditing must be atomic across all payment paths.
 - Full and partial payment controls share `InvoicePayment`; why: invoice and call-result flows need identical confirmation and Undo behavior.
-- Invoice controls and draft review use owner-scoped atomic RPCs in `invoice-controls`; why: state, cancellation and audit must succeed together.
+- Invoice controls, pasted replies and draft review use owner-scoped atomic RPCs in `invoice-controls`; why: state, cancellation and audit must succeed together.
 - The app shell owns shared query loading/errors and all reads use paginated `queries`; why: every screen uses complete consistent data and never hides failed reads as empty lists.
 - Invoice detail uses a shared drawer and status chip; why: desktop and mobile expose the same actions and safety states.
 - Sign-in return paths use an explicit app-path allowlist; why: protected links return safely without external redirects.

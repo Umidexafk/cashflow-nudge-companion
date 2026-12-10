@@ -13,6 +13,7 @@ import {
   settingsQuery,
 } from "@/lib/queries";
 import { InvoicePayment } from "@/components/invoice-payment";
+import { controlInvoice } from "@/lib/invoice-controls";
 import { actionError } from "@/lib/action-feedback";
 import {
   callResultUpdate,
@@ -158,23 +159,7 @@ function Digest(): React.JSX.Element {
 
   const confirmAll = useMutation({
     mutationFn: async () => {
-      const at = new Date().toISOString();
-      const { error } = await supabase
-        .from("invoices")
-        .update({ confirmed_unpaid_at: at })
-        .in(
-          "id",
-          unconfirmed.map((i) => i.id),
-        )
-        .neq("status", "paid");
-      if (error !== null) {
-        throw new Error("Couldn't confirm the invoices.");
-      }
-      await Promise.all(
-        unconfirmed.map((i) =>
-          logAction("confirmed_unpaid", `You confirmed ${i.invoice_number} is still unpaid`, i.id),
-        ),
-      );
+      await Promise.all(unconfirmed.map((i) => controlInvoice(i.id, "confirm")));
     },
     onSuccess: async () => {
       toast.success("All confirmed still unpaid");
