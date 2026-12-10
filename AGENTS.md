@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,6 +28,7 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
 
 ## Linting
@@ -54,6 +56,7 @@ standard. Only Oxlint loads `tools/oxlint/`, `@cloudflare/oxlint-config`,
 them unused.
 
 ## Project rules
+
 - Agent rule logic (when to remind, approval risk, reply→status, CSV mapping) lives in pure `src/lib/rules.ts` with tests in `src/test/rules.test.ts`; why: business rules must stay testable.
 - AI calls go through `askJson` in `src/lib/ai.server.ts` with a zod strict schema; why: one structured-output path.
 - Signed-in app pages live under `src/routes/_authenticated/` with `ssr: false`; why: data is read with the browser client under RLS.
@@ -65,3 +68,8 @@ them unused.
 
 - Invoice payments use the owner-scoped `invoice_payment` RPC and payment triggers; why: cancellation, balance changes and auditing must be atomic across all payment paths.
 - Full and partial payment controls share `InvoicePayment`; why: invoice and call-result flows need identical confirmation and Undo behavior.
+- Invoice controls and draft review use owner-scoped atomic RPCs in `invoice-controls`; why: state, cancellation and audit must succeed together.
+- The app shell owns shared query loading/errors and all reads use paginated `queries`; why: every screen uses complete consistent data and never hides failed reads as empty lists.
+- Invoice detail uses a shared drawer and status chip; why: desktop and mobile expose the same actions and safety states.
+- Sign-in return paths use an explicit app-path allowlist; why: protected links return safely without external redirects.
+- Public reply samples stay local in `ReplyDemo`; why: the demo must never send client text or invoke AI.

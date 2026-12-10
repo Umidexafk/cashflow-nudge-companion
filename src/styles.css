@@ -179,19 +179,74 @@
   }
 }
 
-@keyframes fade-up { from { opacity: 0; } to { opacity: 1; } }
-@utility animate-fade-up { animation: fade-up 180ms ease-out both; }
-@utility animate-float-soft { animation: none; }
-@utility lift { transition: box-shadow 180ms ease; &:hover { box-shadow: var(--shadow-card); } }
-@layer base {
-  body { line-height: 1.5; }
-  h1, h2, h3, p, a, button { letter-spacing: 0; }
-  input, select { min-height: 44px; }
-  h1 { overflow-wrap: anywhere; }
-  button, a, input, select, textarea { touch-action: manipulation; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+@keyframes fade-up {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
-.app-main h1 { font-size: 2rem; line-height: 1.5; }
-.app-main h2 { font-family: var(--font-display); }
-.app-main table th { position: sticky; top: 0; background: var(--muted); }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@utility animate-fade-up {
+  animation: fade-up 180ms ease-out both;
+}
+@utility animate-float-soft {
+  animation: none;
+}
+@utility lift {
+  transition: box-shadow 180ms ease;
+  &:hover {
+    box-shadow: var(--shadow-card);
+  }
+}
+@layer base {
+  body {
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  a,
+  button {
+    letter-spacing: 0;
+  }
+  input,
+  select {
+    min-height: 44px;
+  }
+  h1 {
+    overflow-wrap: anywhere;
+  }
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+}
+.app-main h1 {
+  font-size: 2rem;
+  line-height: 1.5;
+}
+.app-main h2 {
+  font-family: var(--font-display);
+}
+.app-main table th {
+  position: sticky;
+  top: 0;
+  background: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

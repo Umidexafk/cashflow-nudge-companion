@@ -84,13 +84,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "PaidUp — AI collections agent" },
-      { name: "description", content: "PaidUp chases unpaid invoices for you: reminders, reply sorting and cash recovered." },
+      {
+        name: "description",
+        content:
+          "PaidUp chases unpaid invoices for you: reminders, reply sorting and cash recovered.",
+      },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "PaidUp — AI collections agent" },
-      { property: "og:description", content: "PaidUp chases unpaid invoices for you: reminders, reply sorting and cash recovered." },
+      {
+        property: "og:description",
+        content:
+          "PaidUp chases unpaid invoices for you: reminders, reply sorting and cash recovered.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-          ],
+    ],
     links: [
       {
         rel: "stylesheet",
@@ -98,7 +106,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap",
+      },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
@@ -127,12 +138,24 @@ function RootComponent() {
   const router = useRouter();
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") { return; }
-      if (event === "SIGNED_OUT") { queryClient.clear(); }
+      if (event === "PASSWORD_RECOVERY") {
+        sessionStorage.setItem("paidup-recovery", "true");
+        return;
+      }
+      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") {
+        return;
+      }
+      if (event === "SIGNED_OUT") {
+        queryClient.clear();
+      }
       void router.invalidate();
-      if (event !== "SIGNED_OUT") { void queryClient.invalidateQueries(); }
+      if (event !== "SIGNED_OUT") {
+        void queryClient.invalidateQueries();
+      }
     });
-    return () => { data.subscription.unsubscribe(); };
+    return () => {
+      data.subscription.unsubscribe();
+    };
   }, [queryClient, router]);
 
   return (

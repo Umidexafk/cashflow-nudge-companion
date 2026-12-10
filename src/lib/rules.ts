@@ -41,7 +41,9 @@ export function daysOverdue(dueDate: string, today: Date): number {
  * @param inv - the invoice
  * @returns the email, or null
  */
-export function recipientFor(inv: Pick<InvoiceForRules, "ap_email" | "contact_email">): string | null {
+export function recipientFor(
+  inv: Pick<InvoiceForRules, "ap_email" | "contact_email">,
+): string | null {
   for (const e of [inv.ap_email, inv.contact_email]) {
     if (e !== null && e.trim() !== "") {
       return e.trim();
@@ -73,7 +75,10 @@ export function reminderBlocker(inv: InvoiceForRules, today: Date): string | nul
   if (daysOverdue(inv.due_date, today) < step) {
     return "not time yet";
   }
-  if (inv.last_reminded_at !== null && today.getTime() - new Date(inv.last_reminded_at).getTime() < DAY) {
+  if (
+    inv.last_reminded_at !== null &&
+    today.getTime() - new Date(inv.last_reminded_at).getTime() < DAY
+  ) {
     return "reminded recently";
   }
   return null;
@@ -116,7 +121,11 @@ export function needsUnpaidCheck(confirmedAt: string | null, today: Date): boole
  * @param today - current date
  * @returns YYYY-MM-DD check date, or null when the invoice leaves the sequence
  */
-export function checkDateForReply(category: ReplyCategory, promised: string | null, today: Date): string | null {
+export function checkDateForReply(
+  category: ReplyCategory,
+  promised: string | null,
+  today: Date,
+): string | null {
   if (category === "paid" || category === "dispute" || category === "wrong_person") {
     return null;
   }
@@ -151,7 +160,16 @@ export function riskReason(inv: InvoiceForRules, rules: AgentRules): string | nu
  * @param owner - owner's name
  * @returns the script
  */
-export function callScript(inv: { customer_name: string; contact_name: string | null; invoice_number: string; amount: string | number; due_date: string }, owner: string): string {
+export function callScript(
+  inv: {
+    customer_name: string;
+    contact_name: string | null;
+    invoice_number: string;
+    amount: string | number;
+    due_date: string;
+  },
+  owner: string,
+): string {
   const who = inv.contact_name ?? "there";
   const me = owner === "" ? "me" : owner;
   return `Hi ${who}, it's ${me}. Quick call about invoice ${inv.invoice_number} for ${inv.amount}, due ${inv.due_date}. Has it reached the right person? Is anything holding it up? Can we agree on a payment date today?`;
@@ -210,7 +228,10 @@ export function latePayers(invoices: Array<PayerInvoice>, today: Date): Array<La
   }
   const out: Array<LatePayer> = [];
   for (const [customer, list] of by) {
-    const paid = list.filter((i) => i.status === "paid" && i.paid_at !== null && Number.isFinite(new Date(i.paid_at).getTime()));
+    const paid = list.filter(
+      (i) =>
+        i.status === "paid" && i.paid_at !== null && Number.isFinite(new Date(i.paid_at).getTime()),
+    );
     const late = paid.map((i) => Math.max(0, daysOverdue(i.due_date, new Date(i.paid_at ?? ""))));
     const durations = paid.flatMap((i) => {
       if (i.issued_date === undefined || i.issued_date === null) {
@@ -219,10 +240,29 @@ export function latePayers(invoices: Array<PayerInvoice>, today: Date): Array<La
       const days = daysOverdue(i.issued_date, new Date(i.paid_at ?? ""));
       return Number.isFinite(days) && days >= 0 ? [days] : [];
     });
-    const avg = late.length === 0 ? null : Math.round(late.reduce((s, d) => s + d, 0) / late.length * 10) / 10;
-    const avgDaysToPay = durations.length === 0 ? null : Math.round(durations.reduce((s, d) => s + d, 0) / durations.length);
-    const openOverdue = list.filter((i) => i.status !== "paid" && daysOverdue(i.due_date, today) > 0).length;
-    out.push({ customer, invoices: list.length, paidInvoices: paid.length, latePayments: late.filter((d) => d > 0).length, avgDaysLate: avg, avgDaysToPay, openOverdue, requiresTermsReview: avg !== null && avg > 14, unpaidTotal: list.filter((i) => i.status !== "paid").reduce((s, i) => s + (i.amount ?? 0), 0), suggestion: avg === null ? "Payment history needed" : termsSuggestion(avg) });
+    const avg =
+      late.length === 0
+        ? null
+        : Math.round((late.reduce((s, d) => s + d, 0) / late.length) * 10) / 10;
+    const avgDaysToPay =
+      durations.length === 0
+        ? null
+        : Math.round(durations.reduce((s, d) => s + d, 0) / durations.length);
+    const openOverdue = list.filter(
+      (i) => i.status !== "paid" && daysOverdue(i.due_date, today) > 0,
+    ).length;
+    out.push({
+      customer,
+      invoices: list.length,
+      paidInvoices: paid.length,
+      latePayments: late.filter((d) => d > 0).length,
+      avgDaysLate: avg,
+      avgDaysToPay,
+      openOverdue,
+      requiresTermsReview: avg !== null && avg > 14,
+      unpaidTotal: list.filter((i) => i.status !== "paid").reduce((s, i) => s + (i.amount ?? 0), 0),
+      suggestion: avg === null ? "Payment history needed" : termsSuggestion(avg),
+    });
   }
   return out.toSorted((a, b) => (b.avgDaysLate ?? -1) - (a.avgDaysLate ?? -1));
 }
@@ -233,8 +273,10 @@ export function latePayers(invoices: Array<PayerInvoice>, today: Date): Array<La
  * @returns the Monday
  */
 export function mondayOfWeek(today: Date): Date {
-  const monday = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  const monday = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
+  );
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
   return monday;
 }
 
@@ -246,7 +288,12 @@ export function mondayOfWeek(today: Date): Date {
  * @param today - current date
  * @returns a reason, or null
  */
-export function approvalBlocker(status: string, confirmed: boolean, invoice: InvoiceForRules, today: Date): string | null {
+export function approvalBlocker(
+  status: string,
+  confirmed: boolean,
+  invoice: InvoiceForRules,
+  today: Date,
+): string | null {
   if (!confirmed) {
     return "Confirm this invoice is still unpaid.";
   }
@@ -272,7 +319,9 @@ const REPLY_STATUS = {
  * @returns the new status
  */
 export function statusForReply(category: ReplyCategory, current: string): string {
-  if (current === "paid" || current === "stopped") { return current; }
+  if (current === "paid" || current === "stopped") {
+    return current;
+  }
   return category === "other" ? current : REPLY_STATUS[category];
 }
 
@@ -293,17 +342,105 @@ export interface CsvInvoice {
 }
 
 const ALIASES: Record<keyof CsvInvoice, Array<string>> = {
-  invoice_number: ["invoice_number", "invoice", "invoice no", "invoice #", "invoice num", "invoice id", "invoice ref", "number", "num", "no", "inv", "inv no", "doc number", "document number", "reference", "ref", "bill number", "bill no"],
-  customer_name: ["customer_name", "customer", "customer name", "client", "client name", "company", "company name", "name", "bill to", "billed to", "account", "account name", "debtor", "party", "buyer"],
+  invoice_number: [
+    "invoice_number",
+    "invoice",
+    "invoice no",
+    "invoice #",
+    "invoice num",
+    "invoice id",
+    "invoice ref",
+    "number",
+    "num",
+    "no",
+    "inv",
+    "inv no",
+    "doc number",
+    "document number",
+    "reference",
+    "ref",
+    "bill number",
+    "bill no",
+  ],
+  customer_name: [
+    "customer_name",
+    "customer",
+    "customer name",
+    "client",
+    "client name",
+    "company",
+    "company name",
+    "name",
+    "bill to",
+    "billed to",
+    "account",
+    "account name",
+    "debtor",
+    "party",
+    "buyer",
+  ],
   contact_name: ["contact_name", "contact", "contact person", "attention", "attn"],
-  contact_email: ["contact_email", "email", "e-mail", "email address", "customer email", "client email"],
+  contact_email: [
+    "contact_email",
+    "email",
+    "e-mail",
+    "email address",
+    "customer email",
+    "client email",
+  ],
   contact_phone: ["contact_phone", "phone", "mobile", "phone number", "telephone", "tel", "cell"],
-  ap_email: ["ap_email", "accounts payable email", "accounts_payable_email", "billing email", "billing_email", "ap email"],
+  ap_email: [
+    "ap_email",
+    "accounts payable email",
+    "accounts_payable_email",
+    "billing email",
+    "billing_email",
+    "ap email",
+  ],
   po_number: ["po_number", "po", "po #", "po number", "purchase order", "po no"],
-  amount: ["amount", "balance", "amount_due", "amount due", "open balance", "balance due", "outstanding", "outstanding amount", "total", "total due", "total amount", "invoice amount", "invoice total", "grand total", "due", "value", "unpaid", "amount outstanding"],
+  amount: [
+    "amount",
+    "balance",
+    "amount_due",
+    "amount due",
+    "open balance",
+    "balance due",
+    "outstanding",
+    "outstanding amount",
+    "total",
+    "total due",
+    "total amount",
+    "invoice amount",
+    "invoice total",
+    "grand total",
+    "due",
+    "value",
+    "unpaid",
+    "amount outstanding",
+  ],
   currency: ["currency", "curr", "ccy"],
-  due_date: ["due_date", "due date", "duedate", "date due", "payment due", "payment due date", "due on", "due by", "expiry date"],
-  issued_date: ["issued_date", "invoice_date", "invoice date", "issue date", "date issued", "date", "txn date", "transaction date", "created"],
+  due_date: [
+    "due_date",
+    "due date",
+    "duedate",
+    "date due",
+    "payment due",
+    "payment due date",
+    "due on",
+    "due by",
+    "expiry date",
+  ],
+  issued_date: [
+    "issued_date",
+    "invoice_date",
+    "invoice date",
+    "issue date",
+    "date issued",
+    "date",
+    "txn date",
+    "transaction date",
+    "created",
+  ],
   paid_at: ["paid_at", "paid_date", "paid date", "payment date", "date paid"],
   status: ["status", "state", "payment status"],
 };
@@ -353,9 +490,13 @@ export function recordsFromGrid(grid: Array<Array<string>>): SheetRecords {
     }
   }
   const header = (grid[best] ?? []).map((h) => h.trim());
-  const records = grid.slice(best + 1).flatMap((r) => (r.some((c) => c.trim() !== "")
-    ? [Object.fromEntries(header.map((h, i) => [h === "" ? `col${i}` : h, r[i] ?? ""]))]
-    : []));
+  const records = grid
+    .slice(best + 1)
+    .flatMap((r) =>
+      r.some((c) => c.trim() !== "")
+        ? [Object.fromEntries(header.map((h, i) => [h === "" ? `col${i}` : h, r[i] ?? ""]))]
+        : [],
+    );
   return { records, header } satisfies SheetRecords;
 }
 
@@ -377,7 +518,9 @@ export function parseCellDate(raw: string): Date {
     return new Date(`${raw.trim()}T00:00:00Z`);
   }
   const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? d : new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  return Number.isNaN(d.getTime())
+    ? d
+    : new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
 }
 
 export type CsvRowResult = { ok: true; invoice: CsvInvoice } | { ok: false; error: string };
@@ -410,7 +553,10 @@ export function mapCsvRow(row: Record<string, string>): CsvRowResult {
   const paidRaw = opt("paid_at");
   const issued = issuedRaw === null ? null : parseCellDate(issuedRaw);
   const paid = paidRaw === null ? null : parseCellDate(paidRaw);
-  if ((issued !== null && Number.isNaN(issued.getTime())) || (paid !== null && Number.isNaN(paid.getTime()))) {
+  if (
+    (issued !== null && Number.isNaN(issued.getTime())) ||
+    (paid !== null && Number.isNaN(paid.getTime()))
+  ) {
     return { ok: false, error: `invoice ${number}: invalid issue or payment date` };
   }
   if (issued !== null && (issued > due || (paid !== null && paid < issued))) {
@@ -456,7 +602,12 @@ export function overdueAt(inv: DigestInvoice, at: Date): boolean {
   }
   const paidBefore = inv.paid_at !== null && new Date(inv.paid_at) <= at;
   const closed = inv.status !== "paid" && inv.status !== "open" && inv.status !== "promised";
-  return !paidBefore && !closed && !(inv.status === "paid" && inv.paid_at === null) && daysOverdue(inv.due_date, at) > 0;
+  return (
+    !paidBefore &&
+    !closed &&
+    !(inv.status === "paid" && inv.paid_at === null) &&
+    daysOverdue(inv.due_date, at) > 0
+  );
 }
 
 export interface OverdueSummary {
@@ -520,7 +671,11 @@ export interface CallUpdate {
  * @param now - current time
  * @returns the fields to update, or null when the outcome is invalid
  */
-export function callResultUpdate(outcome: CallOutcome, promisedDate: string | null, now: Date): CallUpdate | null {
+export function callResultUpdate(
+  outcome: CallOutcome,
+  promisedDate: string | null,
+  now: Date,
+): CallUpdate | null {
   if (outcome === "no_answer") {
     return {};
   }
@@ -579,7 +734,10 @@ export interface ReuploadPlan {
  * @param incoming - rows from the new file
  * @returns the plan
  */
-export function planReupload(existing: Array<ExistingInvoice>, incoming: Array<CsvInvoice>): ReuploadPlan {
+export function planReupload(
+  existing: Array<ExistingInvoice>,
+  incoming: Array<CsvInvoice>,
+): ReuploadPlan {
   const byNumber = new Map(existing.map((e) => [e.invoice_number.trim().toLowerCase(), e]));
   const seen = new Set<string>();
   const plan: ReuploadPlan = { added: [], changed: [], missing: [], unchanged: 0 };
@@ -603,12 +761,22 @@ export function planReupload(existing: Array<ExistingInvoice>, incoming: Array<C
     const amountChanged = Math.abs(baseAmount - row.amount) >= 0.005;
     const dueChanged = old.due_date.slice(0, 10) !== row.due_date;
     if (amountChanged || dueChanged) {
-      plan.changed.push({ id: old.id, invoice_number: old.invoice_number, incoming: row, amountFrom: amountChanged ? baseAmount : null, dueFrom: dueChanged ? old.due_date : null });
+      plan.changed.push({
+        id: old.id,
+        invoice_number: old.invoice_number,
+        incoming: row,
+        amountFrom: amountChanged ? baseAmount : null,
+        dueFrom: dueChanged ? old.due_date : null,
+      });
     } else {
       plan.unchanged += 1;
     }
   }
-  plan.missing = existing.filter((e) => (e.status === "open" || e.status === "promised") && !seen.has(e.invoice_number.trim().toLowerCase()));
+  plan.missing = existing.filter(
+    (e) =>
+      (e.status === "open" || e.status === "promised") &&
+      !seen.has(e.invoice_number.trim().toLowerCase()),
+  );
   return plan;
 }
 
@@ -622,7 +790,13 @@ export function isActiveInvoice(status: string): boolean {
 }
 
 /** Messages still waiting to go out; these are cancelled when the invoice is paid. */
-export const QUEUED_MESSAGE_STATUSES = ["pending_approval", "approved", "scheduled", "queued", "draft"] as const;
+export const QUEUED_MESSAGE_STATUSES = [
+  "pending_approval",
+  "approved",
+  "scheduled",
+  "queued",
+  "draft",
+] as const;
 
 /**
  * Why the owner must confirm before marking paid, or null when no confirmation is needed.
@@ -630,7 +804,10 @@ export const QUEUED_MESSAGE_STATUSES = ["pending_approval", "approved", "schedul
  * @param unansweredReply - an inbound reply that has not been followed by an outbound message
  * @returns the reason
  */
-export function markPaidWarning(inv: { promised_date: string | null; status: string }, unansweredReply: boolean): string | null {
+export function markPaidWarning(
+  inv: { promised_date: string | null; status: string },
+  unansweredReply: boolean,
+): string | null {
   if (inv.promised_date !== null) {
     return `The client promised to pay by ${inv.promised_date}.`;
   }
@@ -648,7 +825,11 @@ export function markPaidWarning(inv: { promised_date: string | null; status: str
  * @param today - current date
  * @returns the status
  */
-export function reopenStatus(before: string | null, promisedDate: string | null, today: Date): string {
+export function reopenStatus(
+  before: string | null,
+  promisedDate: string | null,
+  today: Date,
+): string {
   if (promisedDate !== null && daysOverdue(promisedDate, today) <= 0) {
     return "promised";
   }
@@ -664,7 +845,10 @@ export function reopenStatus(before: string | null, promisedDate: string | null,
  * @param received - amount just received
  * @returns the new balance and whether it is fully paid, or null when received is not positive
  */
-export function applyPayment(balance: number, received: number): { balance: number; fullyPaid: boolean } | null {
+export function applyPayment(
+  balance: number,
+  received: number,
+): { balance: number; fullyPaid: boolean } | null {
   if (!Number.isFinite(received) || received <= 0) {
     return null;
   }
@@ -678,20 +862,62 @@ export function applyPayment(balance: number, received: number): { balance: numb
  * @param messages - preserved message history
  * @returns number of invoices, counted once each
  */
-export function paidWithin14Days(invoices: Array<{ id: string; status: string; paid_at: string | null }>, messages: Array<{ invoice_id: string; direction: string; status: string; created_at: string; sent_at?: string | null }>): number {
-  return invoices.filter((i) => i.status === "paid" && i.paid_at !== null && messages.some((m) => {
-    if (m.invoice_id !== i.id || m.direction !== "outbound" || m.status !== "sent" || i.paid_at === null) { return false; }
-    const gap = new Date(i.paid_at).getTime() - new Date(m.sent_at ?? m.created_at).getTime();
-    return gap >= 0 && gap <= 14 * 86_400_000;
-  })).length;
+export function paidWithin14Days(
+  invoices: Array<{ id: string; status: string; paid_at: string | null }>,
+  messages: Array<{
+    invoice_id: string;
+    direction: string;
+    status: string;
+    created_at: string;
+    sent_at?: string | null;
+  }>,
+): number {
+  return invoices.filter(
+    (i) =>
+      i.status === "paid" &&
+      i.paid_at !== null &&
+      messages.some((m) => {
+        if (
+          m.invoice_id !== i.id ||
+          m.direction !== "outbound" ||
+          m.status !== "sent" ||
+          i.paid_at === null
+        ) {
+          return false;
+        }
+        const gap = new Date(i.paid_at).getTime() - new Date(m.sent_at ?? m.created_at).getTime();
+        return gap >= 0 && gap <= 14 * 86_400_000;
+      }),
+  ).length;
 }
 
-/** Match recognized spreadsheet headers to invoice fields for editable import mapping. */
+/** Match recognized spreadsheet headers to invoice fields for editable import mapping.
+ * @param header - spreadsheet column labels
+ * @returns editable column mapping
+ */
 export function suggestColumnMapping(header: Array<string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(ALIASES).map(([field, aliases]) => [field, header.find((h) => aliases.some((alias) => normKey(alias) === normKey(h))) ?? ""]));
+  return Object.fromEntries(
+    Object.entries(ALIASES).map(([field, aliases]) => [
+      field,
+      header.find((h) => aliases.some((alias) => normKey(alias) === normKey(h))) ?? "",
+    ]),
+  );
 }
 
-/** Apply the owner's selected columns without changing cell data. */
-export function mappedSheetRows(records: Array<Record<string, string>>, mapping: Record<string, string>): Array<Record<string, string>> {
-  return records.map((record) => Object.fromEntries(Object.entries(mapping).filter(([, column]) => column !== "").map(([field, column]) => [field, record[column] ?? ""])));
+/** Apply the owner's selected columns without changing cell data.
+ * @param records - spreadsheet rows
+ * @param mapping - selected columns by field
+ * @returns normalized invoice records
+ */
+export function mappedSheetRows(
+  records: Array<Record<string, string>>,
+  mapping: Record<string, string>,
+): Array<Record<string, string>> {
+  return records.map((record) =>
+    Object.fromEntries(
+      Object.entries(mapping)
+        .filter(([, column]) => column !== "")
+        .map(([field, column]) => [field, record[column] ?? ""]),
+    ),
+  );
 }
