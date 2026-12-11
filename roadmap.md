@@ -3,7 +3,7 @@
 - [x] AI reminder drafting and reply sorting
 - [x] Core follow-up: fixed schedule, AP email + PO number, short drafts, reply pause, unpaid confirmation
 - [x] New text style + light animations
-- [x] Verify core flow end to end in the browser
+- [ ] Verify signed-in core flow end to end (blocked: user-managed Supabase cannot issue a test session)
 - [ ] Direct email after owner approval (blocked: no sender domain configured)
 - [x] Weekly Monday digest page
 - [x] Digest page v2: overdue summary, call today + call log, attention, promised, top 5
