@@ -55,6 +55,7 @@ export type Database = {
       }
       agent_settings: {
         Row: {
+          ai_daily_limit: number
           company_name: string
           digest_day: number
           digest_enabled: boolean
@@ -66,6 +67,7 @@ export type Database = {
           repeat_every_days: number
           require_approval: boolean
           sender_email: string
+          style_notes: string
           timezone: string
           tone: string
           updated_at: string
@@ -73,6 +75,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ai_daily_limit?: number
           company_name?: string
           digest_day?: number
           digest_enabled?: boolean
@@ -84,12 +87,14 @@ export type Database = {
           repeat_every_days?: number
           require_approval?: boolean
           sender_email?: string
+          style_notes?: string
           timezone?: string
           tone?: string
           updated_at?: string
           user_id?: string
         }
         Update: {
+          ai_daily_limit?: number
           company_name?: string
           digest_day?: number
           digest_enabled?: boolean
@@ -101,12 +106,101 @@ export type Database = {
           repeat_every_days?: number
           require_approval?: boolean
           sender_email?: string
+          style_notes?: string
           timezone?: string
           tone?: string
           updated_at?: string
           user_id?: string
         }
         Relationships: []
+      }
+      ai_requests: {
+        Row: {
+          created_at: string
+          id: string
+          invoice_ids: string[]
+          message_id: string | null
+          updated_at: string
+          use_template: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id: string
+          invoice_ids?: string[]
+          message_id?: string | null
+          updated_at?: string
+          use_template?: boolean
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          invoice_ids?: string[]
+          message_id?: string | null
+          updated_at?: string
+          use_template?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ai_usage: {
+        Row: {
+          created_at: string
+          function: string
+          id: string
+          input_fields: string[]
+          invoice_id: string
+          latency_ms: number
+          model: string
+          reason: string | null
+          request_id: string
+          source: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          function: string
+          id?: string
+          input_fields?: string[]
+          invoice_id: string
+          latency_ms?: number
+          model: string
+          reason?: string | null
+          request_id: string
+          source?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          function?: string
+          id?: string
+          input_fields?: string[]
+          invoice_id?: string
+          latency_ms?: number
+          model?: string
+          reason?: string | null
+          request_id?: string
+          source?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       digest_runs: {
         Row: {
@@ -229,6 +323,7 @@ export type Database = {
       }
       messages: {
         Row: {
+          ai_request_id: string | null
           body: string
           cancelled_from_status: string | null
           channel: string
@@ -237,14 +332,17 @@ export type Database = {
           direction: string
           id: string
           invoice_id: string
+          regeneration_count: number
           risk_reason: string | null
           sent_at: string | null
+          source: string | null
           status: string
           subject: string | null
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          ai_request_id?: string | null
           body: string
           cancelled_from_status?: string | null
           channel?: string
@@ -253,13 +351,16 @@ export type Database = {
           direction: string
           id?: string
           invoice_id: string
+          regeneration_count?: number
           risk_reason?: string | null
           sent_at?: string | null
+          source?: string | null
           status?: string
           subject?: string | null
           user_id?: string
         }
         Update: {
+          ai_request_id?: string | null
           body?: string
           cancelled_from_status?: string | null
           channel?: string
@@ -268,8 +369,10 @@ export type Database = {
           direction?: string
           id?: string
           invoice_id?: string
+          regeneration_count?: number
           risk_reason?: string | null
           sent_at?: string | null
+          source?: string | null
           status?: string
           subject?: string | null
           user_id?: string
@@ -289,6 +392,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      confirm_reply_date: {
+        Args: { p_date: string; p_invoice_id: string }
+        Returns: undefined
+      }
       invoice_control: {
         Args: { p_action: string; p_invoice_id: string }
         Returns: undefined
@@ -312,6 +419,18 @@ export type Database = {
         }
         Returns: string
       }
+      reserve_ai_attempt: {
+        Args: {
+          p_function: string
+          p_input_fields: string[]
+          p_invoice_id: string
+          p_message_id?: string
+          p_model: string
+          p_request_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       review_message: {
         Args: {
           p_action: string
@@ -320,6 +439,23 @@ export type Database = {
           p_message_id: string
         }
         Returns: undefined
+      }
+      save_ai_draft: {
+        Args: {
+          p_amount: number
+          p_body: string
+          p_due_date: string
+          p_invoice_id: string
+          p_message_id?: string
+          p_reason: string
+          p_request_id: string
+          p_source: string
+          p_step: number
+          p_subject: string
+          p_template: string
+          p_user_id: string
+        }
+        Returns: boolean
       }
     }
     Enums: {
