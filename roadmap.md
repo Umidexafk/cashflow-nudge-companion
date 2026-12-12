@@ -33,3 +33,10 @@
 - [x] Tests, lint, public browser checks and QA table
 - [ ] Signed-in end-to-end QA (blocked: user-managed Supabase cannot issue a test session)
 - [ ] Transactional retry-safe import (requires database import transaction; current partial-failure limitation recorded in QA)
+
+## AI safety request
+- [ ] Supabase usage reservations, daily cap, draft provenance and regeneration limits
+- [ ] Privacy allowlist, placeholder validation and fixed template fallbacks
+- [ ] Reply categories, confidence and owner-confirmed dates
+- [ ] Slow-call template choice, Approvals labels and Settings usage
+- [ ] Safety tests, lint, typecheck and honest verification report
